@@ -1,0 +1,60 @@
+# Python & uv environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Model weights, caches & HF artifacts (NEVER commit)
+hf_cache/
+vllm_cache/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+*.onnx
+
+# Nsight Systems raw traces & SQLite exports (NEVER commit)
+profiling/raw_traces/
+*.nsys-rep
+*.sqlite
+*.qdrep
+*.qdstrm
+
+# Uncompressed raw benchmark logs/outputs (commit .jsonl.gz only)
+results/raw/*.jsonl
+*.log
+logs/
+nohup.out
+
+# Secrets & local env
+.env
+.env.local
+*hf_token*
+*api_key*
+
+# Raw video recordings (commit links/final export outside git)
+*.mp4
+*.mov
+*.mkv
+*.avi
+
+# LaTeX build artifacts
+paper/**/*.aux
+paper/**/*.bbl
+paper/**/*.blg
+paper/**/*.fdb_latexmk
+paper/**/*.fls
+paper/**/*.log
+paper/**/*.out
+paper/**/*.synctex.gz
+paper/**/*.toc
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
