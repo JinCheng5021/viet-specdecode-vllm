@@ -1,0 +1,12 @@
+\section{Introduction}
+\label{sec:introduction}
+
+% TODO (Thành / Hoàng / Quang): Chốt phần này sau khi có đầy đủ số liệu Bước 1--3.
+% Bám theo 3 ý chính trong docs/PROPOSAL.md:
+% 1. Giải thích vì sao LLM bị nghẽn băng thông bộ nhớ (memory-bound) khi sinh tuần tự trên GPU.
+% 2. Tiếng Việt bị tách thành nhiều subword hơn (do dấu thanh và từ ghép), nên độ trễ tuần tự
+%    càng lộ rõ ở bài toán tóm tắt dài và giải toán từng bước (CoT).
+% 3. Điểm lại 3 đóng góp chính của nhóm:
+%    - So sánh 4 thế hệ Drafter (Small06B, EAGLE-3, DFlash, DSpark) trên dữ liệu tiếng Việt.
+%    - Tối ưu 5 trục cấu hình hệ thống & soi nút cổ chai GPU bằng Nsight Systems.
+%    - Kiểm chứng bảo toàn (lossless) và vẽ đường biên Pareto Tốc độ - Chất lượng (BF16/W4A16/W8A8).

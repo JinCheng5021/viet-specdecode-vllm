@@ -1,0 +1,29 @@
+\section{Experimental Setup and Methodology}
+\label{sec:methodology}
+
+\subsection{Target Model, Drafters, and Quantization}
+% Thành & Quang điền phần này:
+% - Target: Qwen/Qwen3-8B (BF16), RedHatAI/Qwen3-8B-quantized.w4a16 (GPTQ g=128),
+%   nytopop/Qwen3-8B.w8a8 (SmoothQuant+GPTQ INT8). Tất cả đều giữ nguyên lm_head ở BF16.
+% - 4 Drafter (giữ nguyên BF16): Qwen/Qwen3-0.6B, deepseek-ai/eagle3_qwen3_8b_ttt7,
+%   deepseek-ai/dflash_qwen3_8b_block7, deepseek-ai/dspark_qwen3_8b_block7.
+% - Thử nghiệm Pilot 50 câu vi_gsm8k để chốt bật/tắt chế độ Thinking.
+
+\subsection{Vietnamese Datasets and Prompting Protocol}
+% Tín điền phần này:
+% - Tóm tắt: csebuetnlp/xlsum (300 mẫu phân tầng, seed=42) + tập ghép dài 1K--16K.
+% - Giải toán: CohereLabs/global-mgsm (250 mẫu) + pilot hllj/vi_gsm8k (50 mẫu).
+% - Bộ prompt tiếng Việt chuẩn hóa và quy tắc chuẩn Unicode NFC.
+
+\subsection{Serving Benchmark Harness and Profiling}
+% Sơn & Thành điền phần này:
+% - Phần cứng: GPU A100-40GB, chạy vLLM với API chuẩn OpenAI.
+% - Cách đo cửa sổ ổn định [t1, t2] từ Prometheus (TTFT, TPOT, throughput, tau, alpha).
+% - 5 trục sweep: Batch 1..32, K cố định vs. Adaptive, Quantization, CUDA Graph, Ctx 1K..16K.
+% - Bóc tách timeline GPU bằng Nsight Systems (Draft / Verify / CPU overhead, DRAM BW%, GEMM/Attn).
+
+\subsection{Evaluation Metrics}
+% Tín & Hoàng điền phần này:
+% - Lossless check: Exact Match từng token & vị trí bắt đầu lệch (nếu có) ở T=0.
+% - Giải toán: Pass@1 / Exact Match đáp án cuối, tỷ lệ lỗi chữ Hán/Anh (CJK) và lặp vô hạn.
+% - Tóm tắt: ROUGE-1/2/L tách âm tiết tiếng Việt & LLM-as-a-Judge (gemini-3.5-flash-lite).
