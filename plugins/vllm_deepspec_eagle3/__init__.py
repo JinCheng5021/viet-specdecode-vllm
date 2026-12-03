@@ -30,5 +30,5 @@ def register() -> None:
     if "deepspec_eagle3" not in registered_speculative_methods():
         register_speculative_method(
             "deepspec_eagle3",
-            "vllm_deepspec_eagle3.config:DeepSpecEagle3SpeculatorConfig",
+            "vllm_deepspec_eagle3.config.DeepSpecEagle3SpeculatorConfig",
         )

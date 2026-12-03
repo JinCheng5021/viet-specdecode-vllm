@@ -39,7 +39,7 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | `b{batch}` | Mức đồng thời (Batch Size $B$) | `b1`, `b2`, `b4`, `b8`, `b16`, `b32` |
 | `ctx{ctx}` | Độ dài ngữ cảnh đầu vào | `ctxstd` (chuẩn tập dataset), `ctx1k`, `ctx4k`, `ctx8k`, `ctx16k` |
 | `cg` | Chế độ CUDA Graph | `cg` (Full CUDA Graph), `eager` (`--enforce-eager`) |
-| `t{temp}` | Chế độ Decoding / Sampling | `t0` (`temperature=0.0`), `t06` (`temperature=0.6, top_p=0.95`) |
+| `t{temp}` | Chế độ Decoding / Sampling | `t0` (`temperature=0.0`), `t06` (`temperature=0.6, top_p=0.95, top_k=0` — truyền tường minh cùng `--generation-config vllm`) |
 | `task` | Tác vụ / Mục đích chạy | `sum`, `math`, `pilot_math_think`, `pilot_math_nothink`, `longctx`, `prof` |
 
 ### Ví dụ `config_id` hợp lệ
@@ -76,7 +76,7 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | `context_len` | `str` | `std` \| `1k` \| `4k` \| `8k` \| `16k` |
 | `cuda_graph` | `bool` | `true` \| `false` |
 | `temperature` | `float` | `0.0` \| `0.6` |
-| `top_p` | `float` | `1.0` (khi $T=0$) \| `0.95` (khi $T=0.6$) |
+| `top_p` | `float` | `1.0` (khi $T=0$) \| `0.95` (khi $T=0.6$; kèm `top_k=0` truyền tường minh với `--generation-config vllm`) |
 | `enable_thinking` | `bool` | `true` \| `false` |
 | `max_tokens` | `int` | `384` (sum), `1024` (math CoT), `2048` (pilot think), `128` (longctx/prof). |
 | `ignore_eos` | `bool` | `false` (thực nghiệm chuẩn) \| `true` (longctx và prof). |
@@ -214,11 +214,12 @@ Mỗi dòng là một JSON object đại diện cho **một request hoàn chỉn
 
 ### Lưu ý ánh xạ kỹ thuật (cố định ở Lượt 0)
 
-1. **`output_token_ids` & `token_id_source`:** Ở Lượt 0, TV1 kiểm thử truyền `extra_body={"return_token_ids": True}` (không bật `logprobs` để né lỗi #51303 của DSpark).
-   * Nếu vLLM trả về danh sách token ID hợp lệ: điền vào `output_token_ids` và đặt `token_id_source = "vllm_api"`.
-   * Nếu không hỗ trợ hoặc xung đột DSpark: đặt `output_token_ids = null` và `token_id_source = "none"` (TV4 tự fallback sang retokenize bằng tokenizer `Qwen/Qwen3-8B` với `add_special_tokens=False`).
-2. **Các trường `ttft_ms`, `tpot_ms`, `queue_time_ms`, `generation_time_ms`, `num_drafts`, `num_draft_tokens`, `num_accepted_tokens`, `mean_acceptance_length`, `acceptance_rate`:**
-   * Được `run_bench.py` chuẩn hóa từ trường `metrics` của response khi bật `--enable-per-request-metrics --per-request-spec-decode-metrics summary` (TV1 xác nhận đúng tên JSON field từ vLLM thực tế ở Lượt 0 để TV2 map đúng vào schema chuẩn này).
+1. **`output_token_ids` & `token_id_source` (đã xác minh PASS trên `vllm 0.34.0`):** Truyền `extra_body={"return_token_ids": True}` (không bật `logprobs` để né lỗi #51303 của DSpark).
+   * vLLM trả về danh sách token ID hợp lệ tại `choices[0]["token_ids"]`: điền vào `output_token_ids` và đặt `token_id_source = "vllm_api"`.
+   * Nếu thiếu/null ở request lỗi: đặt `output_token_ids = null` và `token_id_source = "none"` (TV4 tự fallback sang retokenize bằng tokenizer `Qwen/Qwen3-8B` với `add_special_tokens=False`).
+2. **Ánh xạ chính xác các trường `response["metrics"]` trên `vllm 0.34.0` khi bật `--enable-per-request-metrics --per-request-spec-decode-metrics summary`:**
+   * Timing cấp request (`serving.py:84-90`): `metrics["time_to_first_token_ms"]` $\to$ `ttft_ms`; `metrics["mean_itl_ms"]` $\to$ `tpot_ms` *(công thức `(last_token_ts - first_token_ts) / (num_generation_tokens - 1) * 1000`, chính xác là ms/token dưới cả SpecDecode)*; `metrics["queue_time_ms"]` $\to$ `queue_time_ms`; `metrics["generation_time_ms"]` $\to$ `generation_time_ms`.
+   * Speculative decoding (`metrics["speculative_decoding"]`, `stats.py:410-418`): `num_spec_steps` $\to$ `num_drafts`; `num_draft_tokens` $\to$ `num_draft_tokens`; `num_accepted_draft_tokens` $\to$ `num_accepted_tokens`; `mean_acceptance_length` $\to$ `mean_acceptance_length`; `draft_acceptance_rate` $\to$ `acceptance_rate`.
    * Với cấu hình `drafter == base`, 5 trường spec-decode có giá trị `null`.
    * Nếu Lượt 0 buộc tắt `--enable-per-request-metrics` ở $B = 32$ (do overhead $> 1\%$), toàn bộ các trường timing/spec-decode phía server này được ghi `null` và số liệu tốc độ/$\tau$/$\alpha$ lấy từ `results/system_summary.csv` (Prometheus).
 
@@ -233,7 +234,10 @@ Mỗi dòng tương ứng với **1 `config_id`**. Để loại bỏ pha xả đ
 * **$t_1$:** Sau warm-up và toàn bộ $B$ slot đang chạy đồng thời.
 * **$t_2$:** Đúng lúc client vừa đẩy request thứ $N$ vào server (hàng đợi pending phía client vừa về $0$).
 
-> **Ràng buộc cứng cho `metrics_scraper.py`:** Trong cửa sổ $[t_1, t_2]$, **CHỈ** tính $\Delta\text{sum} / \Delta\text{count}$ trên các Prometheus metric cộng dồn liên tục theo từng bước/token (như `inter_token_latency_seconds`, `generation_tokens_total`, `spec_decode_*`; tên metric chính xác trên phiên bản vLLM cài đặt sẽ được khóa vào `docs/go_nogo_week1.md` ở Lượt 0). **KHÔNG** dùng các metric chỉ ghi nhận lúc request kết thúc (như `e2e_request_latency_seconds`) cho cửa sổ $[t_1, t_2]$.
+> **Ràng buộc cứng cho `metrics_scraper.py` (đã xác minh mã nguồn `vllm 0.34.0`):**
+> * Các tên metric Prometheus chuẩn trên `vllm 0.34.0`: `vllm:inter_token_latency_seconds_sum`/`_count`, `vllm:generation_tokens_total`, `vllm:time_to_first_token_seconds_sum`/`_count`, `vllm:spec_decode_num_drafts_total`, `vllm:spec_decode_num_draft_tokens_total`, `vllm:spec_decode_num_accepted_tokens_total`, `vllm:num_requests_running`.
+> * **BẪY DƯỚI SPECDECODE (`stats.py:559-560`):** `vllm:inter_token_latency_seconds` chỉ `append(itl)` **1 lần mỗi bước decode** dù bước đó sinh $\tau$ token. Do đó $\Delta\text{sum} / \Delta\text{count}$ là **thời gian mỗi bước (`ms/step` $\approx \tau \times \text{TPOT}$)** chứ không phải `ms/token`. **`ss_tpot_ms` BẮT BUỘC phải chia cho số token pha decode** $\Delta\texttt{vllm:generation\_tokens\_total} - \Delta\texttt{vllm:time\_to\_first\_token\_seconds\_count}$ (tuyệt đối không chia cho `_count`).
+> * **KHÔNG** dùng các metric chỉ ghi nhận lúc request kết thúc (như `vllm:e2e_request_latency_seconds`, `vllm:request_time_per_output_token_seconds`) cho cửa sổ $[t_1, t_2]$.
 
 | Nhóm | Cột | Kiểu | Mô tả |
 | :--- | :--- | :---: | :--- |
@@ -246,11 +250,12 @@ Mỗi dòng tương ứng với **1 `config_id`**. Để loại bỏ pha xả đ
 | | `ss_duration_s` | `float` | $t_2 - t_1$ tính bằng giây. |
 | | `mean_running_batch` | `float` | Trung bình $B_{\text{eff}}$ từ poll `vllm:num_requests_running` mỗi 1 giây trong $[t_1, t_2]$. |
 | | `ss_valid` | `bool` | `true` nếu $B = 1$ hoặc $B_{\text{eff}} \ge 0.9 \times B$; nếu `false` phải cảnh báo. |
-| | `ss_ttft_ms` | `float` | Mean TTFT trong $[t_1, t_2]$ từ Prometheus histogram (ms). |
-| | `ss_tpot_ms` | `float` | **Chỉ số TPOT chính cho $B \ge 2$:** Mean ITL trong $[t_1, t_2]$ từ Prometheus (ms/token). |
-| | `ss_throughput_tok_s` | `float` | $\Delta\text{generation\_tokens} / (t_2 - t_1)$ (tokens/s). |
-| | `ss_mean_acceptance_len` | `float` | Mean Acceptance Length ($\tau$) tính từ Prometheus `spec_decode` trong $[t_1, t_2]$ (`""` với `base`). |
-| | `ss_acceptance_rate` | `float` | Acceptance Rate ($\alpha \in [0, 1]$) từ Prometheus trong $[t_1, t_2]$ (`""` với `base`). |
+| | `ss_ttft_ms` | `float` | $\Delta(\texttt{vllm:time\_to\_first\_token\_seconds\_sum}) / \Delta(\texttt{vllm:time\_to\_first\_token\_seconds\_count}) \times 1000$ (ms). |
+| | `ss_tpot_ms` | `float` | **Chỉ số TPOT chính cho $B \ge 2$ (ms/token):** $\Delta(\texttt{vllm:inter\_token\_latency\_seconds\_sum}) / (\Delta(\texttt{vllm:generation\_tokens\_total}) - \Delta(\texttt{vllm:time\_to\_first\_token\_seconds\_count})) \times 1000$ (đồng nhất đại số với `mean_itl_ms` cho cả Baseline và SpecDecode; tuyệt đối không chia cho `_count`). |
+| | `ss_step_ms` | `float` | Mean Decode Step Latency trong $[t_1, t_2]$: $\Delta(\texttt{vllm:inter\_token\_latency\_seconds\_sum}) / \Delta(\texttt{vllm:inter\_token\_latency\_seconds\_count}) \times 1000$ (ms/step; dùng đối chiếu với `total_step_ms` của `nsys`). |
+| | `ss_throughput_tok_s` | `float` | $\Delta(\texttt{vllm:generation\_tokens\_total}) / (t_2 - t_1)$ (tokens/s). |
+| | `ss_mean_acceptance_len` | `float` | $1.0 + \Delta(\texttt{vllm:spec\_decode\_num\_accepted\_tokens\_total}) / \Delta(\texttt{vllm:spec\_decode\_num\_drafts\_total})$ ($\tau$, `""` với `base`). |
+| | `ss_acceptance_rate` | `float` | $\Delta(\texttt{vllm:spec\_decode\_num\_accepted\_tokens\_total}) / \Delta(\texttt{vllm:spec\_decode\_num\_draft\_tokens\_total})$ ($\alpha \in [0, 1]$, `""` với `base`). |
 | **Per-Request (từ `.jsonl.gz`)** | `pr_ttft_mean_ms` | `float` | Mean TTFT cấp request (rỗng nếu tắt per-request metrics). |
 | | `pr_ttft_p50_ms` | `float` | Trung vị TTFT cấp request (ms). |
 | | `pr_ttft_p95_ms` | `float` | Phân vị 95 TTFT cấp request (ms). |
@@ -395,7 +400,7 @@ config_id,target_quant,drafter,n_samples,rouge1_f1,rouge2_f1,rougel_f1,truncatio
 Mọi thành viên phải tự kiểm tra các điều kiện sau trước khi merge vào `main`:
 
 * **TV1:** `run_manifest.csv` không trùng `config_id`; mọi dòng `status == ok` có file `raw_path` tồn tại và đọc được bằng `gzip`; 2 file `profiling/*.csv` thỏa mãn tổng `draft_ms + verify_ms + cpu_overhead_ms == total_step_ms` (sai số $< 0.05$ ms).
-* **TV2:** `run_bench.py` resume chính xác theo `req_uid` khi test lặp 2 vòng ($B=32$); `metrics_scraper.py` chỉ lấy Prometheus metric cấp step/token trong $[t_1, t_2]$ và xuất đủ cột `system_summary.csv`; biểu đồ Bước 2 lọc đúng `in_sweep64 == true` cho các run `full` ở $B=1$.
+* **TV2:** `run_bench.py` resume chính xác theo `req_uid` khi test lặp 2 vòng ($B=32$); `metrics_scraper.py` chỉ lấy Prometheus metric cấp step/token trong $[t_1, t_2]$, tính `ss_tpot_ms` bằng $\Delta\text{itl\_sum} / (\Delta\text{gen\_tok} - \Delta\text{ttft\_count}) \times 1000$ (tuyệt đối không chia cho $\Delta\text{itl\_count}$) và xuất đủ cột `system_summary.csv` (bao gồm `ss_step_ms`); biểu đồ Bước 2 lọc đúng `in_sweep64 == true` cho các run `full` ở $B=1$.
 * **TV3:** `quant_check.py` xác minh `lm_head` nằm trong danh sách ignore/BF16; `demo_app/` chạy độc lập được với mock server mà không cần GPU.
 * **TV4:** `set(sweep64.sample_id)` là tập con tuyệt đối của `set(full.sample_id)`; 0 mẫu trùng giữa `pilot_vigsm8k_50.jsonl` và `global_mgsm_vi_250.jsonl`; mọi văn bản đã chuẩn hóa Unicode NFC; `exact_match/` chạy pass cả nhánh `vllm_api` lẫn nhánh fallback `retokenized`.
 * **TV5:** `rouge_vi.py` không import thư viện tách từ ngoài; `gemini_judge.py` pass dry-run 10 mẫu với JSON Schema, rate limit $\le 12$ RPM và resume đúng theo `judge_uid`.
