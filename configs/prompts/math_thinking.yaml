@@ -1,0 +1,20 @@
+name: math_thinking_vi
+task: pilot_math_think
+enable_thinking: true
+chat_template_kwargs:
+  enable_thinking: true
+recommended_max_tokens: 2048
+answer_prefix: "Đáp án cuối cùng:"
+required_fields:
+  - question
+system: >-
+  Bạn là chuyên gia giải toán bằng tiếng Việt. Hãy suy luận cẩn thận và trình
+  bày lời giải cuối cùng rõ ràng hoàn toàn bằng tiếng Việt, tuyệt đối không
+  trộn ngôn ngữ khác.
+user_template: |
+  Hãy đọc kỹ và giải bài toán dưới đây bằng tiếng Việt.
+  Ở dòng cuối cùng của câu trả lời, bắt buộc ghi đáp án số theo đúng định dạng sau (chỉ ghi một con số duy nhất, không kèm đơn vị hay giải thích thêm):
+  Đáp án cuối cùng: <số>
+
+  Bài toán:
+  {question}

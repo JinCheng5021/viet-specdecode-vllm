@@ -1,0 +1,16 @@
+name: longctx_summarization_vi
+task: longctx
+enable_thinking: false
+chat_template_kwargs:
+  enable_thinking: false
+recommended_max_tokens: 128
+required_fields:
+  - source_text
+system: >-
+  Bạn là trợ lý biên tập tin tức tiếng Việt chuyên nghiệp. Hãy tóm tắt chính xác,
+  khách quan và trung thực các nội dung chính từ tài liệu tiếng Việt được cung cấp.
+user_template: |
+  Hãy tóm tắt ngắn gọn các ý chính quan trọng nhất của tài liệu tiếng Việt dưới đây bằng tiếng Việt tự nhiên, không thêm tiêu đề hay lời mở đầu.
+
+  Nội dung tài liệu:
+  {source_text}
