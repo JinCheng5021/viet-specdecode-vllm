@@ -1,0 +1,53 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+% Nhớ tải file acl.sty từ https://github.com/acl-org/acl-style-files
+% (hoặc lấy từ mẫu ACL trên Overleaf) đặt cạnh file main.tex này.
+% Trên Overleaf nhớ chỉnh Compiler sang XeLaTeX để gõ tiếng Việt không lỗi font.
+\usepackage[review]{acl}
+
+% --- Hỗ trợ tiếng Việt chuẩn Unicode cho XeLaTeX ---
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+% Nếu dùng pdfLaTeX thay cho XeLaTeX thì bỏ comment 3 dòng dưới và ẩn 4 dòng XeLaTeX ở trên:
+% \usepackage[utf8]{inputenc}
+% \usepackage[T5]{fontenc}
+% \usepackage[vietnamese]{babel}
+
+\usepackage{latexsym}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+
+\title{Đánh giá các phương pháp Drafter và tối ưu cấu hình Speculative Decoding\\
+cho tác vụ Tóm tắt và Suy luận tiếng Việt trên mô hình Qwen3-8B với vLLM}
+
+\author{
+  Thành \and Sơn \and Quang \and Tín \and Hoàng \\
+  Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) \\
+  \texttt{\{team-emails\}@university.edu.vn}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+% TODO: Chốt xong bản tiếng Anh (paper/acl_en/main.tex) thì cả nhóm rà lại thuật ngữ cho khớp nhau.
+Giải mã suy đoán (Speculative Decoding) giúp tăng tốc quá trình sinh văn bản tuần tự của Mô hình Ngôn ngữ Lớn (LLM) bằng cơ chế đoán nhanh kết hợp kiểm tra song song. Tuy nhiên, phần lớn các nghiên cứu hiện nay mới chỉ đánh giá trên tiếng Anh, trong khi đặc thù dấu thanh và mức độ phân mảnh token của tiếng Việt lại tạo ra những nút cổ chai khác biệt. Trong nghiên cứu này, chúng tôi đánh giá có hệ thống bốn thế hệ kiến trúc Drafter (\texttt{Qwen3-0.6B}, \textbf{EAGLE-3}, \textbf{DFlash} và \textbf{DSpark}) trên mô hình đích \texttt{Qwen/Qwen3-8B} phục vụ bằng vLLM trên GPU NVIDIA A100-40GB qua hai tác vụ tiếng Việt đối lập: Tóm tắt văn bản (\texttt{XL-Sum}) và Giải toán suy luận (\texttt{Global-MGSM}). Đồng thời, nhóm khảo sát năm trục cấu hình hệ thống (Batch Size, độ sâu $K$/Adaptive Verification, Lượng tử hóa BF16/W4A16/W8A8, CUDA Graph và độ dài ngữ cảnh đến 16K), phân tích nút cổ chai GPU bằng Nsight Systems, kiểm chứng bảo toàn phân phối (lossless) và xây dựng đường biên Pareto Tốc độ -- Chất lượng cho tiếng Việt.
+\end{abstract}
+
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_methodology}
+\input{sections/04_experiments}
+\input{sections/05_discussion}
+\input{sections/06_conclusion}
+
+\bibliography{../acl_en/custom}
+
+\end{document}
