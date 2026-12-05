@@ -1,0 +1,20 @@
+name: summarization_vi
+task: sum
+enable_thinking: false
+chat_template_kwargs:
+  enable_thinking: false
+recommended_max_tokens: 384
+required_fields:
+  - title
+  - source_text
+system: >-
+  Bạn là trợ lý biên tập tin tức tiếng Việt chuyên nghiệp. Hãy tóm tắt chính xác,
+  khách quan và hoàn toàn trung thực với nội dung bài báo được cung cấp. Không suy
+  diễn hoặc bổ sung thông tin ngoài bài báo, chỉ sử dụng tiếng Việt tự nhiên.
+user_template: |
+  Hãy tóm tắt bài báo tiếng Việt dưới đây thành một đoạn văn súc tích dài khoảng 3 đến 5 câu, bao quát đầy đủ các ý chính quan trọng nhất. Chỉ viết trực tiếp nội dung bản tóm tắt bằng tiếng Việt, không thêm tiêu đề, gạch đầu dòng hay lời mở đầu.
+
+  Tiêu đề: {title}
+
+  Nội dung bài báo:
+  {source_text}

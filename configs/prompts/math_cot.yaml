@@ -1,0 +1,20 @@
+name: math_cot_vi
+task: math
+enable_thinking: false
+chat_template_kwargs:
+  enable_thinking: false
+recommended_max_tokens: 1024
+answer_prefix: "Đáp án cuối cùng:"
+required_fields:
+  - question
+system: >-
+  Bạn là giáo viên toán tại Việt Nam. Hãy giải bài toán một cách chính xác,
+  trình bày lời giải rõ ràng từng bước hoàn toàn bằng tiếng Việt, tuyệt đối
+  không trộn ngôn ngữ khác.
+user_template: |
+  Hãy đọc kỹ bài toán dưới đây và trình bày lời giải từng bước một cách rõ ràng bằng tiếng Việt.
+  Ở dòng cuối cùng, bắt buộc ghi đáp án số theo đúng định dạng sau (chỉ ghi một con số duy nhất, không kèm đơn vị hay giải thích thêm):
+  Đáp án cuối cùng: <số>
+
+  Bài toán:
+  {question}
