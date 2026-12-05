@@ -80,7 +80,7 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | `enable_thinking` | `bool` | `true` \| `false` |
 | `max_tokens` | `int` | `384` (sum), `1024` (math CoT), `2048` (pilot think), `128` (longctx/prof). |
 | `ignore_eos` | `bool` | `false` (thực nghiệm chuẩn) \| `true` (longctx và prof). |
-| `per_req_metrics_enabled` | `bool` | `true` \| `false` (nếu tắt ở $B=32$ theo kết quả Lượt 0). |
+| `per_req_metrics_enabled` | `bool` | `true` (đã xác minh Lượt 0 Mục 4: overhead `< 0.25%` ở $B=32$, chốt bật xuyên suốt $B = 1..32$) \| `false` |
 | `gpu_id` | `int` | `0`, `1`, `2`, hoặc `3`. |
 | `cpu_mask` | `str` | `0-23` (GPU 0) hoặc `24-47` (GPU 1–3). |
 | `vllm_version` | `str` | Phiên bản vLLM thực tế (ví dụ `0.34.0`). |
@@ -221,7 +221,7 @@ Mỗi dòng là một JSON object đại diện cho **một request hoàn chỉn
    * Timing cấp request (`serving.py:84-90`): `metrics["time_to_first_token_ms"]` $\to$ `ttft_ms`; `metrics["mean_itl_ms"]` $\to$ `tpot_ms` *(công thức `(last_token_ts - first_token_ts) / (num_generation_tokens - 1) * 1000`, chính xác là ms/token dưới cả SpecDecode)*; `metrics["queue_time_ms"]` $\to$ `queue_time_ms`; `metrics["generation_time_ms"]` $\to$ `generation_time_ms`.
    * Speculative decoding (`metrics["speculative_decoding"]`, `stats.py:410-418`): `num_spec_steps` $\to$ `num_drafts`; `num_draft_tokens` $\to$ `num_draft_tokens`; `num_accepted_draft_tokens` $\to$ `num_accepted_tokens`; `mean_acceptance_length` $\to$ `mean_acceptance_length`; `draft_acceptance_rate` $\to$ `acceptance_rate`.
    * Với cấu hình `drafter == base`, 5 trường spec-decode có giá trị `null`.
-   * Nếu Lượt 0 buộc tắt `--enable-per-request-metrics` ở $B = 32$ (do overhead $> 1\%$), toàn bộ các trường timing/spec-decode phía server này được ghi `null` và số liệu tốc độ/$\tau$/$\alpha$ lấy từ `results/system_summary.csv` (Prometheus).
+   * Đã xác minh ở Lượt 0 Mục 4 (`BF16 + dspark K=7`, $B=32$, lặp 3 lượt): overhead chỉ `-0.25%` throughput / `+0.13%` TPOT (`< 1%`), nên **chốt bật `--enable-per-request-metrics` xuyên suốt mọi mức $B = 1..32$**. Nếu một run sau này chủ động tắt cờ này (`per_req_metrics_enabled = false`), toàn bộ các trường timing/spec-decode phía server được ghi `null` và số liệu tốc độ/$\tau$/$\alpha$ lấy từ `results/system_summary.csv` (Prometheus).
 
 ---
 
