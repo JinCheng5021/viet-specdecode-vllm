@@ -1,0 +1,10 @@
+dataset,field,segment_type,n_samples,min_tokens,median_tokens,mean_tokens,p95_tokens,max_tokens
+xlsum,source_text,overall,300,129,642.0,698.66,1271.55,1660
+xlsum,source_text,vi_text,300,106,562.0,613.88,1134.8,1334
+xlsum,source_text,math_expr_digits,300,0,20.0,26.6,70.1,235
+xlsum,reference_summary,overall,300,19,39.0,40.42,58.05,75
+xlsum,reference_summary,vi_text,300,17,35.0,35.99,50.05,61
+xlsum,reference_summary,math_expr_digits,300,0,0.0,1.55,8.0,13
+global_mgsm,question,overall,250,30,74.5,79.08,140.55,194
+global_mgsm,question,vi_text,250,21,60.0,64.29,122.0,170
+global_mgsm,question,math_expr_digits,250,0,6.0,6.55,15.0,29
