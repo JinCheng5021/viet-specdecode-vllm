@@ -6,7 +6,10 @@ import asyncio
 import csv
 import gzip
 import json
+import sys
 import threading
+import time
+import types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,7 @@ import yaml
 from benchmarks.build_longctx import (
     BucketSpec,
     load_excluded_orig_ids,
+    load_xlsum_vietnamese_test,
     pack_articles_to_bucket,
 )
 from benchmarks.metrics_scraper import (
@@ -306,3 +310,169 @@ def test_build_longctx_packing_and_exclusion():
         assert row["target_ctx_bucket"] == "1k"
         assert 950 <= row["prompt_token_len"] <= 1050
         assert all(oid not in excluded for oid in row["source_orig_ids"])
+
+
+def test_t1_waits_for_running_batch_before_starting_window(tmp_path: Path):
+    """Ensure t1 snapshot waits until B requests are actively running on the server."""
+    state_lock = threading.Lock()
+    state: dict[str, Any] = {
+        "in_flight": 0,
+        "gen_tokens": 0,
+        "ttft_cnt": 0,
+        "itl_cnt": 0,
+        "t1_seen_running": [],
+    }
+
+    class DelayedMockHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            if self.path == "/metrics":
+                with state_lock:
+                    running_now = state["in_flight"]
+                    state["t1_seen_running"].append(running_now)
+                    body = (
+                        f"vllm:inter_token_latency_seconds_sum {state['itl_cnt'] * 0.015:.4f}\n"
+                        f"vllm:inter_token_latency_seconds_count {state['itl_cnt']}\n"
+                        f"vllm:generation_tokens_total {state['gen_tokens']}\n"
+                        f"vllm:time_to_first_token_seconds_sum {state['ttft_cnt'] * 0.03:.4f}\n"
+                        f"vllm:time_to_first_token_seconds_count {state['ttft_cnt']}\n"
+                        f"vllm:spec_decode_num_drafts_total {state['itl_cnt']}\n"
+                        f"vllm:spec_decode_num_draft_tokens_total {state['itl_cnt'] * 7}\n"
+                        f"vllm:spec_decode_num_accepted_tokens_total {state['itl_cnt'] * 2}\n"
+                        f"vllm:num_requests_running {running_now}\n"
+                    ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            with state_lock:
+                state["in_flight"] += 1
+            try:
+                time.sleep(0.08)
+                with state_lock:
+                    state["gen_tokens"] += 8
+                    state["ttft_cnt"] += 1
+                    state["itl_cnt"] += 3
+            finally:
+                with state_lock:
+                    state["in_flight"] -= 1
+
+            resp = {
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "Tóm tắt mẫu."},
+                        "token_ids": [1, 2, 3, 4, 5, 6, 7, 8],
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 8},
+                "metrics": {
+                    "time_to_first_token_ms": 30.0,
+                    "mean_itl_ms": 9.0,
+                    "queue_time_ms": 1.0,
+                    "generation_time_ms": 63.0,
+                    "speculative_decoding": {
+                        "num_spec_steps": 3,
+                        "num_draft_tokens": 21,
+                        "num_accepted_draft_tokens": 6,
+                        "mean_acceptance_length": 3.0,
+                        "draft_acceptance_rate": 0.2857,
+                    },
+                },
+            }
+            body = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DelayedMockHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        mini_ds = tmp_path / "mini_sum_16.jsonl"
+        mini_rows = [
+            {
+                "sample_id": f"xlsum_m_{i:04d}",
+                "task": "sum",
+                "in_sweep64": True,
+                "title": f"Tiêu đề {i}",
+                "source_text": "Nội dung bài báo tiếng Việt mẫu.",
+            }
+            for i in range(16)
+        ]
+        mini_ds.write_text(
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in mini_rows) + "\n",
+            encoding="utf-8",
+        )
+        prompt_cfg = yaml.safe_load(
+            (REPO_ROOT / "configs" / "prompts" / "summarization.yaml").read_text(encoding="utf-8")
+        )
+        config_id = "bf16__dspark__k7__b4__ctxstd__cg__t0__sum"
+        summary = asyncio.run(
+            run_benchmark_async(
+                config_id=config_id,
+                base_url=f"http://127.0.0.1:{port}",
+                model="Qwen/Qwen3-8B",
+                dataset_path=mini_ds,
+                prompt_cfg=prompt_cfg,
+                dataset_scope="full",
+                max_tokens=384,
+                ignore_eos=False,
+                warmup_requests=4,
+                raw_path=tmp_path / f"{config_id}.jsonl.gz",
+                summary_csv=tmp_path / "system_summary.csv",
+                scrape_metrics=True,
+                t1_wait_timeout_s=5.0,
+            )
+        )
+        assert summary["ss_valid"] == "true"
+        assert float(summary["mean_running_batch"]) >= 3.6
+        assert any(v >= 4 for v in state["t1_seen_running"])
+        assert summary["ss_tpot_ms"] != ""
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_build_longctx_parquet_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Ensure load_xlsum_vietnamese_test falls back to hf_hub_download + pyarrow without datasets."""
+    fake_parquet = tmp_path / "0000.parquet"
+    fake_parquet.write_bytes(b"PAR1")
+
+    expected_rows = [
+        {"id": "vi-1", "title": "Tiêu đề 1", "text": "Văn bản tiếng Việt 1."},
+        {"id": "vi-2", "title": "Tiêu đề 2", "text": "Văn bản tiếng Việt 2."},
+    ]
+
+    class FakeTable:
+        def to_pylist(self) -> list[dict[str, Any]]:
+            return expected_rows
+
+    fake_pq = types.ModuleType("pyarrow.parquet")
+    fake_pq.read_table = lambda path: FakeTable()  # type: ignore[attr-defined]
+    fake_pa = types.ModuleType("pyarrow")
+    fake_pa.parquet = fake_pq  # type: ignore[attr-defined]
+
+    fake_hf = types.ModuleType("huggingface_hub")
+    fake_hf.hf_hub_download = lambda **kwargs: str(fake_parquet)  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "datasets", None)
+    monkeypatch.setitem(sys.modules, "pyarrow", fake_pa)
+    monkeypatch.setitem(sys.modules, "pyarrow.parquet", fake_pq)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hf)
+
+    rows = load_xlsum_vietnamese_test()
+    assert rows == expected_rows
