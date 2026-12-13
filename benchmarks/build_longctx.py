@@ -18,7 +18,7 @@ import argparse
 import json
 import random
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -97,6 +97,10 @@ def make_prompt_token_counter(tokenizer: Any, prompt_cfg: dict[str, Any]) -> Cal
                     tokenize=True,
                     add_generation_prompt=True,
                 )
+            if isinstance(ids, Mapping) or (hasattr(ids, "keys") and "input_ids" in ids):
+                ids = ids["input_ids"]
+            if ids and isinstance(ids[0], (list, tuple)):
+                ids = ids[0]
             return len(ids)
         combined = f"{system_msg}\n{user_tmpl.format(source_text=source_text)}"
         return len(tokenizer.encode(combined, add_special_tokens=True))

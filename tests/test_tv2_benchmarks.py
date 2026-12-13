@@ -21,6 +21,7 @@ from benchmarks.build_longctx import (
     BucketSpec,
     load_excluded_orig_ids,
     load_xlsum_vietnamese_test,
+    make_prompt_token_counter,
     pack_articles_to_bucket,
 )
 from benchmarks.metrics_scraper import (
@@ -476,3 +477,24 @@ def test_build_longctx_parquet_fallback(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     rows = load_xlsum_vietnamese_test()
     assert rows == expected_rows
+
+
+def test_make_prompt_token_counter_unwraps_batch_encoding():
+    """Ensure BatchEncoding/dict outputs unwrap `input_ids` instead of returning len == 2."""
+    prompt_cfg = {"system": "sys", "user_template": "Doc: {source_text}"}
+
+    class ListTokenizer:
+        def apply_chat_template(self, messages: Any, **kwargs: Any) -> list[int]:
+            return [1, 2, 3, 4, 5]
+
+    class DictTokenizer:
+        def apply_chat_template(self, messages: Any, **kwargs: Any) -> dict[str, list[int]]:
+            return {"input_ids": [1, 2, 3, 4, 5, 6, 7], "attention_mask": [1] * 7}
+
+    class BatchedDictTokenizer:
+        def apply_chat_template(self, messages: Any, **kwargs: Any) -> dict[str, list[list[int]]]:
+            return {"input_ids": [[10, 20, 30, 40]], "attention_mask": [[1, 1, 1, 1]]}
+
+    assert make_prompt_token_counter(ListTokenizer(), prompt_cfg)("abc") == 5
+    assert make_prompt_token_counter(DictTokenizer(), prompt_cfg)("abc") == 7
+    assert make_prompt_token_counter(BatchedDictTokenizer(), prompt_cfg)("abc") == 4
