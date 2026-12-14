@@ -15,8 +15,11 @@ import pytest
 import yaml
 
 from benchmarks.build_longctx import (
+    XLSUM_PARQUET_TEST_URL,
     BucketSpec,
     load_excluded_orig_ids,
+    load_xlsum_vietnamese_test,
+    make_prompt_token_counter,
     pack_articles_to_bucket,
 )
 from benchmarks.metrics_scraper import (
@@ -306,3 +309,171 @@ def test_build_longctx_packing_and_exclusion():
         assert row["target_ctx_bucket"] == "1k"
         assert 950 <= row["prompt_token_len"] <= 1050
         assert all(oid not in excluded for oid in row["source_orig_ids"])
+
+
+def test_steady_state_waits_for_dynamic_running_batch(tmp_path: Path):
+    """Mock server tracks live `num_requests_running` dynamically (starts at 0).
+
+    Verifies `run_benchmark_async` waits until `running >= B` before capturing t1,
+    preventing ramp-up pollution and ensuring `ss_valid == 'true'` at B=8.
+    """
+    import time
+
+    state_lock = threading.Lock()
+    state: dict[str, Any] = {
+        "running": 0,
+        "peak_running": 0,
+        "gen_tokens": 0,
+        "ttft_cnt": 0,
+        "itl_cnt": 0,
+    }
+
+    class DynamicMockHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def do_GET(self) -> None:
+            if self.path == "/metrics":
+                with state_lock:
+                    body = (
+                        f"vllm:inter_token_latency_seconds_sum {state['itl_cnt'] * 0.015:.4f}\n"
+                        f"vllm:inter_token_latency_seconds_count {state['itl_cnt']}\n"
+                        f"vllm:generation_tokens_total {state['gen_tokens']}\n"
+                        f"vllm:time_to_first_token_seconds_sum {state['ttft_cnt'] * 0.04:.4f}\n"
+                        f"vllm:time_to_first_token_seconds_count {state['ttft_cnt']}\n"
+                        f"vllm:spec_decode_num_drafts_total {state['itl_cnt']}\n"
+                        f"vllm:spec_decode_num_draft_tokens_total {state['itl_cnt'] * 5}\n"
+                        f"vllm:spec_decode_num_accepted_tokens_total {state['itl_cnt'] * 2}\n"
+                        f"vllm:num_requests_running {state['running']}\n"
+                    ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            with state_lock:
+                state["running"] += 1
+                state["peak_running"] = max(state["peak_running"], state["running"])
+            try:
+                # Hold slot open so all B=8 requests overlap concurrently during t1 polling
+                time.sleep(0.25)
+                with state_lock:
+                    state["gen_tokens"] += 12
+                    state["ttft_cnt"] += 1
+                    state["itl_cnt"] += 4
+            finally:
+                with state_lock:
+                    state["running"] -= 1
+
+            resp = {
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "Tóm tắt động."},
+                        "token_ids": [11, 12, 13],
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 40, "completion_tokens": 12},
+                "metrics": {
+                    "time_to_first_token_ms": 40.0,
+                    "mean_itl_ms": 7.5,
+                    "queue_time_ms": 1.0,
+                    "generation_time_ms": 82.5,
+                    "speculative_decoding": {
+                        "num_spec_steps": 4,
+                        "num_draft_tokens": 20,
+                        "num_accepted_draft_tokens": 8,
+                        "mean_acceptance_length": 3.0,
+                        "draft_acceptance_rate": 0.4,
+                    },
+                },
+            }
+            body = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), DynamicMockHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        # 24 samples at B=8 -> 3 full waves, plenty of steady-state time
+        dataset_path = tmp_path / "mini24.jsonl"
+        src_lines = (
+            (REPO_ROOT / "data" / "frozen" / "xlsum_vi_sweep64.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()[:24]
+        )
+        dataset_path.write_text("\n".join(src_lines) + "\n", encoding="utf-8")
+
+        prompt_cfg = yaml.safe_load(
+            (REPO_ROOT / "configs" / "prompts" / "summarization.yaml").read_text(encoding="utf-8")
+        )
+        config_id = "bf16__eagle3__k5__b8__ctxstd__cg__t0__sum"
+        summary = asyncio.run(
+            run_benchmark_async(
+                config_id=config_id,
+                base_url=f"http://127.0.0.1:{port}",
+                model="Qwen/Qwen3-8B",
+                dataset_path=dataset_path,
+                prompt_cfg=prompt_cfg,
+                dataset_scope="sweep64",
+                max_tokens=384,
+                ignore_eos=False,
+                warmup_requests=4,
+                raw_path=tmp_path / f"{config_id}.jsonl.gz",
+                summary_csv=tmp_path / "system_summary.csv",
+                scrape_metrics=True,
+                t1_wait_timeout_s=5.0,
+            )
+        )
+        assert state["peak_running"] == 8
+        assert summary["ss_valid"] == "true"
+        assert float(summary["mean_running_batch"]) >= 7.2
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_build_longctx_batch_encoding_and_parquet_loader(monkeypatch: pytest.MonkeyPatch):
+    """Verify BatchEncoding unwrapping and Parquet dataset loading."""
+
+    class FakeBatchEncoding(dict):
+        pass
+
+    class FakeTokenizer:
+        def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=True, **kw):
+            return FakeBatchEncoding({"input_ids": [[1, 2, 3, 4, 5]]})
+
+    prompt_cfg = {"system": "sys", "user_template": "Doc: {source_text}"}
+    count_fn = make_prompt_token_counter(FakeTokenizer(), prompt_cfg)
+    assert count_fn("xin chào") == 5
+
+    captured: dict[str, Any] = {}
+
+    class FakeDatasetsModule:
+        @staticmethod
+        def load_dataset(path: str, data_files: dict[str, list[str]], split: str):
+            captured["path"] = path
+            captured["data_files"] = data_files
+            captured["split"] = split
+            return [{"id": "vi-1", "title": "T", "text": "Body"}]
+
+    import sys
+
+    monkeypatch.setitem(sys.modules, "datasets", FakeDatasetsModule)
+    rows = load_xlsum_vietnamese_test()
+    assert captured["path"] == "parquet"
+    assert captured["data_files"] == {"test": [XLSUM_PARQUET_TEST_URL]}
+    assert captured["split"] == "test"
+    assert rows == [{"id": "vi-1", "title": "T", "text": "Body"}]

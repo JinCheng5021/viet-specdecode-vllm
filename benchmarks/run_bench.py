@@ -28,6 +28,7 @@ from benchmarks.metrics_scraper import (
     SteadyStateMonitor,
     build_summary_row,
     parse_config_id,
+    parse_prometheus_text,
     upsert_system_summary,
 )
 
@@ -235,6 +236,13 @@ async def _send_one(
         return 0, {}, f"{type(exc).__name__}: {exc}", send_ts, recv_ts
 
 
+async def _fetch_metrics_async(client: httpx.AsyncClient, metrics_url: str) -> dict[str, float]:
+    """Fetch and parse `/metrics` asynchronously using the shared HTTPX client."""
+    resp = await client.get(metrics_url, timeout=10.0)
+    resp.raise_for_status()
+    return parse_prometheus_text(resp.text)
+
+
 async def run_benchmark_async(
     config_id: str,
     base_url: str,
@@ -249,6 +257,7 @@ async def run_benchmark_async(
     summary_csv: Path,
     scrape_metrics: bool = True,
     timeout_s: float = 300.0,
+    t1_wait_timeout_s: float = 10.0,
 ) -> dict[str, Any]:
     """Execute warm-up, steady-state concurrent benchmark, and save outputs."""
     parsed = parse_config_id(config_id)
@@ -268,37 +277,88 @@ async def run_benchmark_async(
 
     limits = httpx.Limits(max_connections=max(batch_size * 2, 16), max_keepalive_connections=batch_size)
     async with httpx.AsyncClient(timeout=timeout_s, limits=limits, trust_env=False) as client:
-        # 1. Warm-up phase (not written to raw_path)
+        # 1. Warm-up phase at target concurrency (not written to raw_path)
         if warmup_requests > 0 and samples:
-            warmup_tasks = []
-            for idx in range(warmup_requests):
-                s = samples[idx % len(samples)]
-                msgs = build_messages(s, prompt_cfg)
-                payload = build_request_payload(
-                    model, msgs, temp_seg, min(max_tokens, 64), enable_thinking, ignore_eos
-                )
-                warmup_tasks.append(_send_one(client, chat_url, payload))
-            await asyncio.gather(*warmup_tasks)
+            warmup_sem = asyncio.Semaphore(batch_size)
+
+            async def _run_warmup(idx: int) -> None:
+                async with warmup_sem:
+                    s = samples[idx % len(samples)]
+                    msgs = build_messages(s, prompt_cfg)
+                    payload = build_request_payload(
+                        model, msgs, temp_seg, min(max_tokens, 64), enable_thinking, ignore_eos
+                    )
+                    await _send_one(client, chat_url, payload)
+
+            await asyncio.gather(*(_run_warmup(idx) for idx in range(warmup_requests)))
 
         # 2. Main benchmark with concurrency = batch_size and steady-state [t1, t2]
         monitor = SteadyStateMonitor(metrics_url=metrics_url) if scrape_metrics else None
         sem = asyncio.Semaphore(batch_size)
         window_started = False
         window_stopped = False
-        active_slots = 0
         dispatched = 0
         total_pending = len(pending_items)
         target_active = min(batch_size, total_pending)
         new_records: dict[str, dict[str, Any]] = {}
 
+        initial_dispatched = asyncio.Event()
+        drain_started = asyncio.Event()
+        all_done = asyncio.Event()
+        window_started_event = asyncio.Event()
+
+        async def _steady_state_starter() -> None:
+            nonlocal window_started
+            if monitor is None or total_pending <= 0:
+                window_started_event.set()
+                return
+            await initial_dispatched.wait()
+            # Yield so the target_active-th worker sends its POST before /metrics is polled.
+            await asyncio.sleep(0)
+
+            snap_t1: dict[str, float] = {}
+            deadline = time.monotonic() + t1_wait_timeout_s
+            while True:
+                try:
+                    snap_t1 = await _fetch_metrics_async(client, metrics_url)
+                except (httpx.HTTPError, ValueError) as exc:
+                    logger.warning("Failed polling %s for t1: %s", metrics_url, exc)
+
+                running = snap_t1.get("vllm:num_requests_running", 0.0)
+                if target_active <= 1:
+                    if (
+                        snap_t1
+                        or drain_started.is_set()
+                        or all_done.is_set()
+                        or time.monotonic() >= deadline
+                    ):
+                        break
+                else:
+                    if (
+                        running >= target_active
+                        or drain_started.is_set()
+                        or all_done.is_set()
+                        or time.monotonic() >= deadline
+                    ):
+                        break
+
+                try:
+                    await asyncio.wait_for(drain_started.wait(), timeout=0.05)
+                    break
+                except TimeoutError:
+                    continue
+
+            t1_now = time.time()
+            monitor.start_window(t1_ts=t1_now, snap_t1=snap_t1)
+            window_started = True
+            window_started_event.set()
+
         async def worker(sample: dict[str, Any], repeat_idx: int, req_uid: str) -> None:
-            nonlocal window_started, window_stopped, active_slots, dispatched
+            nonlocal window_stopped, dispatched
             async with sem:
-                active_slots += 1
                 dispatched += 1
-                if monitor is not None and not window_started and active_slots >= target_active:
-                    monitor.start_window()
-                    window_started = True
+                if monitor is not None and dispatched == target_active:
+                    initial_dispatched.set()
 
                 msgs = build_messages(sample, prompt_cfg)
                 payload = build_request_payload(
@@ -306,11 +366,17 @@ async def run_benchmark_async(
                 )
                 status, resp_json, err, send_ts, recv_ts = await _send_one(client, chat_url, payload)
 
-                if monitor is not None and window_started and not window_stopped and dispatched >= total_pending:
-                    monitor.stop_window()
+                if monitor is not None and not window_stopped and dispatched >= total_pending:
                     window_stopped = True
+                    drain_started.set()
+                    if not window_started_event.is_set():
+                        try:
+                            await asyncio.wait_for(window_started_event.wait(), timeout=2.0)
+                        except TimeoutError:
+                            pass
+                    if window_started:
+                        await asyncio.to_thread(monitor.stop_window)
 
-                active_slots -= 1
                 new_records[req_uid] = parse_completion_response(
                     resp_json=resp_json,
                     http_status=status,
@@ -325,11 +391,19 @@ async def run_benchmark_async(
                     recv_ts=recv_ts,
                 )
 
+        starter_task: asyncio.Task[None] | None = None
         if pending_items:
+            if monitor is not None:
+                starter_task = asyncio.create_task(_steady_state_starter())
             await asyncio.gather(*(worker(s, r, uid) for s, r, uid in pending_items))
 
+        all_done.set()
+        drain_started.set()
+        if starter_task is not None:
+            await starter_task
         if monitor is not None and window_started and not window_stopped:
-            monitor.stop_window()
+            window_stopped = True
+            await asyncio.to_thread(monitor.stop_window)
 
     t1_ts = monitor.t1_ts if monitor and monitor.t1_ts else 0.0
     t2_ts = monitor.t2_ts if monitor and monitor.t2_ts else 0.0
@@ -392,7 +466,12 @@ def main() -> None:
     parser.add_argument("--prompt-config", type=Path, help="Optional override prompt YAML path")
     parser.add_argument("--max-tokens", type=int, help="Optional override max_tokens")
     parser.add_argument("--ignore-eos", action="store_true", help="Set ignore_eos=True in request")
-    parser.add_argument("--warmup-requests", type=int, default=4)
+    parser.add_argument(
+        "--warmup-requests",
+        type=int,
+        default=None,
+        help="Warm-up requests before steady-state window (default: max(4, batch_size))",
+    )
     parser.add_argument("--raw-dir", type=Path, default=Path("results/raw"))
     parser.add_argument("--summary-csv", type=Path, default=Path("results/system_summary.csv"))
     parser.add_argument("--no-metrics-scrape", action="store_true")
@@ -400,6 +479,10 @@ def main() -> None:
 
     parsed = parse_config_id(args.config_id)
     task = parsed["task"]
+    batch_size = parsed["batch_size"]
+    warmup_requests = (
+        args.warmup_requests if args.warmup_requests is not None else max(4, batch_size)
+    )
     prompt_path = args.prompt_config or PROMPT_BY_TASK.get(task)
     if prompt_path is None or not prompt_path.exists():
         raise FileNotFoundError(f"Cannot resolve prompt YAML for task '{task}': {prompt_path}")
@@ -421,7 +504,7 @@ def main() -> None:
             dataset_scope=args.dataset_scope,
             max_tokens=max_tokens,
             ignore_eos=ignore_eos,
-            warmup_requests=args.warmup_requests,
+            warmup_requests=warmup_requests,
             raw_path=raw_path,
             summary_csv=args.summary_csv,
             scrape_metrics=not args.no_metrics_scrape,
