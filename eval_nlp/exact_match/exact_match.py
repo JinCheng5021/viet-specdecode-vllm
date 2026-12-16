@@ -24,7 +24,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from eval_nlp.math_eval.math_eval import extract_final_answer, numbers_equal
+
 DEFAULT_TOKENIZER_ID = "Qwen/Qwen3-8B"
+MATH_TASKS = frozenset({"math", "pilot_math_think", "pilot_math_nothink"})
 
 EXACT_MATCH_COLUMNS: tuple[str, ...] = (
     "spec_config_id",
@@ -171,15 +174,49 @@ def _encode_text(
     return list(tokenizer(text))
 
 
-def evaluate_exact_match_pair(
+def _extract_text_divergence_snippets(
+    spec_text: str,
+    ref_text: str,
+    max_len: int = 200,
+) -> tuple[str, str]:
+    """Return compact context snippets (~200 chars) centered around the first char mismatch."""
+    min_len = min(len(spec_text), len(ref_text))
+    diff_idx = min_len
+    for idx in range(min_len):
+        if spec_text[idx] != ref_text[idx]:
+            diff_idx = idx
+            break
+
+    half = max_len // 2
+
+    def _window(text: str) -> str:
+        if len(text) <= max_len:
+            return text
+        start = max(0, diff_idx - half)
+        end = start + max_len
+        if end > len(text):
+            end = len(text)
+            start = max(0, end - max_len)
+        prefix = "..." if start > 0 else ""
+        suffix = "..." if end < len(text) else ""
+        return f"{prefix}{text[start:end]}{suffix}"
+
+    return _window(spec_text), _window(ref_text)
+
+
+def evaluate_exact_match_pair_detailed(
     spec_path: Path,
     ref_path: Path,
     *,
     sweep64_only: bool = False,
     tokenizer: TokenizerLike | Callable[[str], list[int]] | None = None,
     tokenizer_id: str = DEFAULT_TOKENIZER_ID,
-) -> dict[str, Any]:
-    """Compare one SpecDecode `.jsonl.gz` run against a Target-only reference run."""
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Compare one SpecDecode `.jsonl.gz` run against a Target-only reference run.
+
+    Returns `(summary_dict, divergent_records)` where `divergent_records` contains
+    per-sample details for every sample with `is_exact == False`.
+    """
     spec_raw = load_jsonl_records(spec_path)
     ref_raw = load_jsonl_records(ref_path)
 
@@ -227,24 +264,66 @@ def evaluate_exact_match_pair(
     total_matched = 0
     total_max = 0
     div_positions: list[int] = []
+    divergent_records: list[dict[str, Any]] = []
+    is_math_task = spec_meta["task"] in MATH_TASKS
 
     for sid in ordered_ids:
         spec_row = spec_by_id[sid]
         ref_row = ref_by_id[sid]
+        spec_text = str(spec_row.get("output_text") or "")
+        ref_text = str(ref_row.get("output_text") or "")
 
         if token_id_source == "vllm_api":
             spec_tok_ids = [int(t) for t in spec_row["output_token_ids"]]
             ref_tok_ids = [int(t) for t in ref_row["output_token_ids"]]
         else:
             assert active_tokenizer is not None
-            spec_tok_ids = _encode_text(str(spec_row.get("output_text") or ""), active_tokenizer)
-            ref_tok_ids = _encode_text(str(ref_row.get("output_text") or ""), active_tokenizer)
+            spec_tok_ids = _encode_text(spec_text, active_tokenizer)
+            ref_tok_ids = _encode_text(ref_text, active_tokenizer)
 
         comp = compare_token_sequences(spec_tok_ids, ref_tok_ids)
         if comp.is_exact:
             n_exact += 1
         elif comp.first_div_pos is not None:
-            div_positions.append(comp.first_div_pos)
+            pos = comp.first_div_pos
+            div_positions.append(pos)
+            spec_snippet, ref_snippet = _extract_text_divergence_snippets(spec_text, ref_text)
+            if is_math_task:
+                spec_pred_num = extract_final_answer(spec_text)
+                ref_pred_num = extract_final_answer(ref_text)
+                answer_changed: bool | None = (
+                    False
+                    if (spec_pred_num is None and ref_pred_num is None)
+                    else (not numbers_equal(spec_pred_num, ref_pred_num))
+                )
+            else:
+                spec_pred_num = None
+                ref_pred_num = None
+                answer_changed = None
+
+            divergent_records.append(
+                {
+                    "sample_id": sid,
+                    "spec_config_id": spec_config_id,
+                    "ref_config_id": ref_config_id,
+                    "task": spec_meta["task"],
+                    "target_quant": spec_meta["target_quant"],
+                    "drafter": spec_meta["drafter"],
+                    "token_id_source": token_id_source,
+                    "first_div_pos": pos,
+                    "spec_len": len(spec_tok_ids),
+                    "ref_len": len(ref_tok_ids),
+                    "matched_tokens": comp.matched_tokens,
+                    "max_tokens": comp.max_tokens,
+                    "spec_div_token_id": spec_tok_ids[pos] if pos < len(spec_tok_ids) else None,
+                    "ref_div_token_id": ref_tok_ids[pos] if pos < len(ref_tok_ids) else None,
+                    "spec_text_snippet": spec_snippet,
+                    "ref_text_snippet": ref_snippet,
+                    "spec_pred_num": spec_pred_num,
+                    "ref_pred_num": ref_pred_num,
+                    "answer_changed": answer_changed,
+                }
+            )
         total_matched += comp.matched_tokens
         total_max += comp.max_tokens
 
@@ -254,7 +333,7 @@ def evaluate_exact_match_pair(
     mean_first_div_pos = round(statistics.mean(div_positions), 4) if div_positions else None
     median_first_div_pos = round(statistics.median(div_positions), 4) if div_positions else None
 
-    return {
+    summary = {
         "spec_config_id": spec_config_id,
         "ref_config_id": ref_config_id,
         "task": spec_meta["task"],
@@ -267,6 +346,26 @@ def evaluate_exact_match_pair(
         "mean_first_div_pos": mean_first_div_pos,
         "median_first_div_pos": median_first_div_pos,
     }
+    return summary, divergent_records
+
+
+def evaluate_exact_match_pair(
+    spec_path: Path,
+    ref_path: Path,
+    *,
+    sweep64_only: bool = False,
+    tokenizer: TokenizerLike | Callable[[str], list[int]] | None = None,
+    tokenizer_id: str = DEFAULT_TOKENIZER_ID,
+) -> dict[str, Any]:
+    """Compare one SpecDecode `.jsonl.gz` run against a Target-only reference run."""
+    summary, _ = evaluate_exact_match_pair_detailed(
+        spec_path,
+        ref_path,
+        sweep64_only=sweep64_only,
+        tokenizer=tokenizer,
+        tokenizer_id=tokenizer_id,
+    )
+    return summary
 
 
 def write_summary_csv(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -280,6 +379,14 @@ def write_summary_csv(path: Path, rows: list[dict[str, Any]]) -> None:
                 col: ("" if row.get(col) is None else row[col]) for col in EXACT_MATCH_COLUMNS
             }
             writer.writerow(formatted)
+
+
+def write_divergent_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
+    """Write divergent sample audit records in UTF-8 with LF endings."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        for rec in records:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -310,6 +417,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=Path("results/eval/exact_match_summary.csv"),
         help="Output path for 11-column exact_match_summary.csv.",
     )
+    parser.add_argument(
+        "--divergent-out",
+        type=Path,
+        default=None,
+        help="Optional output path for per-sample divergent records (.jsonl).",
+    )
     return parser
 
 
@@ -326,8 +439,9 @@ def main(argv: list[str] | None = None) -> int:
         return list(cached_tokenizer.encode(text, add_special_tokens=False))
 
     summaries: list[dict[str, Any]] = []
+    all_divergent: list[dict[str, Any]] = []
     for spec_str, ref_str in args.pair:
-        summary = evaluate_exact_match_pair(
+        summary, divergent = evaluate_exact_match_pair_detailed(
             Path(spec_str),
             Path(ref_str),
             sweep64_only=args.sweep64_only,
@@ -335,8 +449,11 @@ def main(argv: list[str] | None = None) -> int:
             tokenizer_id=args.tokenizer,
         )
         summaries.append(summary)
+        all_divergent.extend(divergent)
 
     write_summary_csv(args.summary_out, summaries)
+    if args.divergent_out is not None:
+        write_divergent_jsonl(args.divergent_out, all_divergent)
     return 0
 
 

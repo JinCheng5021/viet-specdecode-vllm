@@ -205,6 +205,12 @@ def _first_valid_number(segment: str) -> str | None:
             norm = normalize_number(match.group(1))
             if norm is not None:
                 return norm
+    if "=" in segment:
+        rhs = segment.rsplit("=", 1)[1]
+        for match in NUM_CANDIDATE_RE.finditer(rhs):
+            norm = normalize_number(match.group(1))
+            if norm is not None:
+                return norm
     for match in NUM_CANDIDATE_RE.finditer(segment):
         norm = normalize_number(match.group(1))
         if norm is not None:
@@ -222,52 +228,61 @@ def _last_valid_number(text: str) -> str | None:
     return None
 
 
-def extract_final_answer(output_text: str | None) -> str | None:
-    """Extract and normalize the final numeric answer from a model output.
+def extract_final_answer_with_method(output_text: str | None) -> tuple[str | None, str]:
+    """Extract the final numeric answer and the extraction tier method name.
 
     Priority after stripping `<think>...</think>`:
-      1. Last explicit `Đáp án cuối cùng:` line
-      2. Last `####` line (GSM8K convention)
-      3. Last `\\boxed{...}` expression
-      4. Last `Đáp án:` / `Kết quả:` line
-      5. Last numeric token in the remaining text
+      1. `primary_prefix`: Last explicit `Đáp án cuối cùng:` line
+      2. `hash_prefix`: Last `####` line (GSM8K convention)
+      3. `boxed`: Last `\\boxed{...}` expression
+      4. `secondary_prefix`: Last `Đáp án:` / `Kết quả:` line
+      5. `last_number`: Last numeric token in the remaining text
+      6. `none`: No parseable number found
     """
     if not output_text:
-        return None
+        return None, "none"
     text = strip_thinking(output_text)
     if not text:
-        return None
+        return None, "none"
 
     # 1. Standardized Vietnamese answer prefix
     primary_matches = list(PRIMARY_PREFIX_RE.finditer(text))
     for match in reversed(primary_matches):
         ans = _first_valid_number(match.group(1))
         if ans is not None:
-            return ans
+            return ans, "primary_prefix"
 
     # 2. GSM8K #### fallback
     hash_matches = list(HASH_PREFIX_RE.finditer(text))
     for match in reversed(hash_matches):
         ans = _first_valid_number(match.group(1))
         if ans is not None:
-            return ans
+            return ans, "hash_prefix"
 
     # 3. LaTeX \boxed{...} fallback
     boxed_items = _extract_all_boxed(text)
     for item in reversed(boxed_items):
         ans = _first_valid_number(item)
         if ans is not None:
-            return ans
+            return ans, "boxed"
 
     # 4. Secondary Vietnamese prefix fallback
     secondary_matches = list(SECONDARY_PREFIX_RE.finditer(text))
     for match in reversed(secondary_matches):
         ans = _first_valid_number(match.group(1))
         if ans is not None:
-            return ans
+            return ans, "secondary_prefix"
 
     # 5. Final fallback: last numeric token
-    return _last_valid_number(text)
+    last_num = _last_valid_number(text)
+    if last_num is not None:
+        return last_num, "last_number"
+    return None, "none"
+
+
+def extract_final_answer(output_text: str | None) -> str | None:
+    """Extract and normalize the final numeric answer from a model output."""
+    return extract_final_answer_with_method(output_text)[0]
 
 
 def numbers_equal(pred: str | None, ground_truth: str | None) -> bool:
