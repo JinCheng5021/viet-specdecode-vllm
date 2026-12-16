@@ -18,12 +18,20 @@ import argparse
 import json
 import random
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+
+XLSUM_REPO_ID = "csebuetnlp/xlsum"
+XLSUM_PARQUET_FILENAME = "vietnamese/test/0000.parquet"
+XLSUM_PARQUET_REVISION = "refs/convert/parquet"
+XLSUM_PARQUET_TEST_URL = (
+    "hf://datasets/csebuetnlp/xlsum@refs/convert/parquet/vietnamese/test/0000.parquet"
+)
 
 
 @dataclass(frozen=True)
@@ -89,6 +97,10 @@ def make_prompt_token_counter(tokenizer: Any, prompt_cfg: dict[str, Any]) -> Cal
                     tokenize=True,
                     add_generation_prompt=True,
                 )
+            if isinstance(ids, Mapping) or (hasattr(ids, "keys") and "input_ids" in ids):
+                ids = ids["input_ids"]
+            if ids and isinstance(ids[0], (list, tuple)):
+                ids = ids[0]
             return len(ids)
         combined = f"{system_msg}\n{user_tmpl.format(source_text=source_text)}"
         return len(tokenizer.encode(combined, add_special_tokens=True))
@@ -185,6 +197,39 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+def load_xlsum_vietnamese_test() -> list[dict[str, Any]]:
+    """Load `csebuetnlp/xlsum` Vietnamese test split via Parquet (datasets or pyarrow fallback)."""
+    datasets_err: Exception | None = None
+    try:
+        import datasets  # type: ignore[import-untyped]
+
+        ds = datasets.load_dataset(
+            "parquet",
+            data_files={"test": [XLSUM_PARQUET_TEST_URL]},
+            split="test",
+        )
+        return [dict(row) for row in ds]
+    except Exception as exc:  # noqa: BLE001 - fall back when datasets is missing or incompatible
+        datasets_err = exc
+
+    try:
+        import pyarrow.parquet as pq  # type: ignore[import-untyped]
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise RuntimeError(
+            "Unable to load csebuetnlp/xlsum Parquet: neither `datasets` nor "
+            "`huggingface_hub` + `pyarrow` is available. Install `pyarrow` or `datasets`."
+        ) from (datasets_err or exc)
+
+    local_parquet = hf_hub_download(
+        repo_id=XLSUM_REPO_ID,
+        filename=XLSUM_PARQUET_FILENAME,
+        repo_type="dataset",
+        revision=XLSUM_PARQUET_REVISION,
+    )
+    return pq.read_table(local_parquet).to_pylist()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build frozen longctx_xlsum_{1k..16k}.jsonl")
     parser.add_argument("--xlsum-300", type=Path, default=Path("data/frozen/xlsum_vi_300.jsonl"))
@@ -198,7 +243,6 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    from datasets import load_dataset
     from transformers import AutoTokenizer
 
     excluded = load_excluded_orig_ids(args.xlsum_300)
@@ -206,11 +250,15 @@ def main() -> None:
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     count_fn = make_prompt_token_counter(tokenizer, prompt_cfg)
 
-    ds = load_dataset("csebuetnlp/xlsum", "vietnamese", split="test")
+    ds_rows = load_xlsum_vietnamese_test()
     articles = [
-        {"id": str(row["id"]), "title": row.get("title", ""), "text": row.get("text", "")}
-        for row in ds
-        if str(row["id"]) not in excluded and row.get("text")
+        {
+            "id": str(row["id"]),
+            "title": row.get("title") or "",
+            "text": row.get("text") or "",
+        }
+        for row in ds_rows
+        if str(row.get("id", "")) not in excluded and row.get("text")
     ]
     rng = random.Random(args.seed)
     rng.shuffle(articles)
