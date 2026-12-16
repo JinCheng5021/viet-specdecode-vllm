@@ -1,0 +1,15 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "max_rpm": 12,
+  "judged_now": 12,
+  "skipped_existing": 0,
+  "total_saved": 12,
+  "mean_prompt_tokens": 1182.42,
+  "mean_output_tokens": 63.17,
+  "mean_total_tokens": 1245.58,
+  "estimated_900_samples_total_tokens": 1121025,
+  "raw_judge_path": "/Users/nguyenminhhoang/Documents/viet-specdecode-vllm/results/eval/dry_run/gemini_judge_raw.jsonl",
+  "summary_csv_path": "/Users/nguyenminhhoang/Documents/viet-specdecode-vllm/results/eval/dry_run/sum_judge_summary.csv",
+  "dry_run": true,
+  "mock_api": false
+}

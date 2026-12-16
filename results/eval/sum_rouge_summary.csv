@@ -1,0 +1,2 @@
+config_id,target_quant,drafter,n_samples,rouge1_f1,rouge2_f1,rougel_f1,truncation_pct,mean_completion_tokens
+bf16__base__k0__b1__ctxstd__cg__t0__sum,bf16,base,300,21.2887,8.8601,13.851,0.0,160.65

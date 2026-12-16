@@ -4,5 +4,20 @@
 % Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (ảnh hưởng ngôn ngữ tiếng Việt lên acceptance).
 % Mấy ý chính nên bàn sâu ở đây:
 % - Sai số dấu phẩy động trên GPU vs. khả năng bảo toàn token thực tế.
-% - Độ phân mảnh từ tiếng Việt ảnh hưởng thế nào tới độ dài chấp nhận giữa Tóm tắt và Giải toán.
 % - Gợi ý cấu hình tối ưu nhất nếu mang Qwen3-8B tiếng Việt lên A100-40GB chạy thực tế.
+
+\paragraph{Impact of Vietnamese tokenization and task structure on $\tau$.}
+Across both benchmarks, Qwen3-8B preserves compact fertility on Vietnamese
+prose (1.15 on XL-Sum and 1.18 on Global-MGSM) because common Vietnamese
+syllables are mostly represented in vocabulary, whereas numeric and mathematical
+spans suffer heavy fragmentation (fertility 3.17 on XL-Sum and 2.02 on
+Global-MGSM, with 82.30\% and 60.47\% split across multiple tokens).
+Interestingly, task-level predictability dominates subword boundaries: on
+XL-Sum, drafters still achieve substantially lower $\tau$ than on Global-MGSM
+despite high lexical overlap sensitivity ($\rho$ up to 0.749), because
+abstractive paraphrasing introduces higher branching uncertainty than
+step-by-step arithmetic templates ($\rho$ up to 0.512 with response length).
+Within summarization, Vietnamese syllables split into multiple subwords exhibit
+a positive rather than negative association with $\tau$ ($\rho \approx 0.19\text{--}0.24$),
+indicating that once the leading subword of a diacritic syllable is selected,
+drafters accurately anticipate its deterministic continuation.
