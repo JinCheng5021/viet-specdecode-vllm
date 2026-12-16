@@ -6,3 +6,19 @@
 % - Tín: Bộ dữ liệu tiếng Việt và Quy trình Prompting
 % - Sơn & Thành: Hệ thống đo đạc hiệu năng và Profiling GPU
 % - Tín & Hoàng: Các chỉ số đánh giá chất lượng và bảo toàn
+
+\paragraph{Chất lượng tóm tắt.}
+Chúng tôi chuẩn hóa bản tóm tắt cần chấm và bản tham chiếu về Unicode NFC,
+chuyển thành chữ thường, thay dấu câu Unicode bằng khoảng trắng rồi tách theo
+khoảng trắng để thu được các âm tiết tiếng Việt. Chúng tôi báo cáo điểm F1
+trung bình trên các mẫu cho ROUGE-1, ROUGE-2 và ROUGE-L theo thang 0--100,
+cùng tỷ lệ đầu ra bị cắt cụt và số token sinh trung bình.
+
+Gemini (\texttt{gemini-3.5-flash-lite}, nhiệt độ 0) nhận bài báo gốc, bản tóm tắt
+tham chiếu và bản cần chấm. Mô hình trả về JSON với ba điểm nguyên từ 1 đến 5
+cho độ trung thực, độ bao phủ ý chính và độ tự nhiên của tiếng Việt, kèm nhận xét
+ngắn. Điểm tổng hợp của mỗi cấu hình là trung bình của ba điểm trung bình theo
+tiêu chí. Chúng tôi chấm 300 bài XL-Sum cho mỗi cấu hình ở kích thước lô 1 và
+nhiệt độ 0, gồm mốc BF16 chỉ dùng mô hình đích và hai cấu hình đã chọn drafter
+cho W4A16 và W8A8. Cấu hình BF16 có drafter chỉ kế thừa điểm của mốc tham chiếu
+khi đã xác nhận hai đầu ra khớp từng token.

@@ -2,6 +2,29 @@
 \label{sec:experiments}
 
 % Sơn, Thành, Tín, Hoàng dịch phần kết quả tương ứng từ paper/acl_en/sections/04_experiments.tex:
-% - Bước 1: So sánh 4 thế hệ Drafter trên tiếng Việt (Sơn & Hoàng)
+% - Bước 1: Kết quả tốc độ của 4 thế hệ Drafter (Sơn)
 % - Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU (Thành & Sơn)
 % - Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng (Tín & Hoàng)
+
+\subsection{Bước 1: So sánh bốn thế hệ drafter trên tiếng Việt}
+
+\paragraph{Độ phân mảnh của tokenizer tiếng Việt.}
+Chúng tôi dùng tokenizer Qwen3-8B trên toàn văn bài báo của 300 mẫu XL-Sum
+\citep{hasan2021xlsum} và toàn văn câu hỏi của 250 mẫu Global-MGSM
+\citep{shi2022mgsm}. Dựa vào vị trí ký tự, chúng tôi đếm
+số token giao với từng đơn vị, tách riêng âm tiết trong phần lời văn và các cụm
+số hoặc biểu thức toán học. Chỉ số fertility là tổng số lượt token giao với
+các đơn vị chia cho số đơn vị trong mỗi nhóm. Trên XL-Sum, mỗi âm tiết lời văn
+có trung bình 1,15 token và mỗi cụm số hoặc biểu thức có 3,17 token. Trên
+Global-MGSM, hai giá trị này lần lượt là 1,18 và 2,02. Tỷ lệ tách thành nhiều
+token lần lượt là 13,34\% và 82,30\% trên XL-Sum, và 16,01\% và 60,47\% trên
+Global-MGSM.
+
+\paragraph{Phân tích độ dài chấp nhận.}
+Với mỗi drafter, chúng tôi dùng độ dài chấp nhận trung bình $\tau$ theo từng
+yêu cầu trong lượt chạy toàn tập ở kích thước lô 1 và nhiệt độ 0. Trên bài
+tóm tắt, chúng tôi đối chiếu $\tau$ với độ dài nguồn, mức trùng bigram với
+nguồn và mật độ trích xuất nguyên văn. Trên bài giải toán, chúng tôi dùng độ
+dài đầu ra và tỷ lệ cụm số hoặc biểu thức. Cả hai tác vụ đều xét mức phân mảnh
+thành subword. Chúng tôi báo cáo tương quan Spearman, tương quan Pearson và
+$\tau$ trung bình theo tứ phân vị của mỗi đặc trưng.

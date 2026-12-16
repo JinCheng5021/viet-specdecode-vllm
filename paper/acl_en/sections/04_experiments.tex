@@ -2,8 +2,29 @@
 \label{sec:experiments}
 
 \subsection{Step 1: Comparison of Four Drafter Generations on Vietnamese}
-% Sơn viết phần tốc độ/throughput + Hoàng viết phần phân tích tokenizer & acceptance tiếng Việt.
+% Sơn viết phần tốc độ/throughput.
 % Nhớ nhúng biểu đồ .pdf từ thư mục results/figures/ vào đây.
+
+\paragraph{Vietnamese tokenizer fertility.}
+We use the Qwen3-8B tokenizer on the full articles of 300 XL-Sum examples
+\citep{hasan2021xlsum} and the full questions of 250 Global-MGSM examples
+\citep{shi2022mgsm}. Using character offsets, we count tokens overlapping each
+lexical unit and distinguish text syllables from numeric spans and mathematical
+expressions. Fertility is the total number of token overlaps divided by the
+number of units in each category.
+On XL-Sum, text syllables average 1.15 tokens per unit and numeric or mathematical
+units average 3.17. The corresponding means on Global-MGSM are 1.18 and 2.02.
+The split into multiple subword tokens occurs in 13.34\% of text syllables and
+82.30\% of numeric or mathematical units on XL-Sum, and in 16.01\% and 60.47\%,
+respectively, on Global-MGSM.
+
+\paragraph{Acceptance analysis.}
+For each drafter, we use request-level mean acceptance length $\tau$ in the
+full batch-size-1, temperature-0 runs. We relate $\tau$ to source length, bigram
+overlap with the source and extractive density for summaries, to output length
+and the prevalence of numeric and mathematical spans for math responses, and
+to subword fragmentation in both tasks. We report Spearman and Pearson
+correlations and mean $\tau$ by feature quartile.
 
 \subsection{Step 2: Systems Optimization and GPU Bottleneck Profiling}
 % Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.

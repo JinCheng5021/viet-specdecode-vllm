@@ -26,4 +26,19 @@
 % Tín & Hoàng điền phần này:
 % - Lossless check: Exact Match từng token & vị trí bắt đầu lệch (nếu có) ở T=0.
 % - Giải toán: Pass@1 / Exact Match đáp án cuối, tỷ lệ lỗi chữ Hán/Anh (CJK) và lặp vô hạn.
-% - Tóm tắt: ROUGE-1/2/L tách âm tiết tiếng Việt & LLM-as-a-Judge (gemini-3.5-flash-lite).
+
+\paragraph{Summarization quality.}
+We normalize candidate and reference summaries to Unicode NFC, lowercase them,
+replace Unicode punctuation with spaces, and split on whitespace to obtain
+Vietnamese syllables. We report the mean F1 score across samples for ROUGE-1,
+ROUGE-2, and ROUGE-L on a 0--100 scale. We also record the truncation rate and
+mean completion length in tokens.
+
+The Gemini judge (\texttt{gemini-3.5-flash-lite}, temperature 0) receives the
+source article, reference summary, and candidate. It returns JSON with three
+integer scores from 1 to 5 covering faithfulness, coverage of main points, and
+Vietnamese naturalness, plus a short rationale. We average the three criterion
+means for each configuration. We evaluate 300 XL-Sum articles per configuration
+at batch size 1 and temperature 0 for the BF16 target-only baseline and the
+selected drafter configurations for W4A16 and W8A8. The BF16 speculative
+configuration inherits baseline quality only if token-level equality is verified.
