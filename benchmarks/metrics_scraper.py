@@ -131,10 +131,16 @@ class SteadyStateMonitor:
         self.snap_t1: dict[str, float] = {}
         self.snap_t2: dict[str, float] = {}
 
-    def start_window(self) -> None:
-        """Capture t1 snapshot and start 1s background polling."""
-        self.t1_ts = time.time()
-        self.snap_t1 = fetch_prometheus_metrics(self.metrics_url)
+    def start_window(
+        self,
+        t1_ts: float | None = None,
+        snap_t1: dict[str, float] | None = None,
+    ) -> None:
+        """Capture t1 snapshot (or reuse a pre-fetched snapshot) and start 1s polling."""
+        self.t1_ts = time.time() if t1_ts is None else t1_ts
+        self.snap_t1 = (
+            dict(snap_t1) if snap_t1 is not None else fetch_prometheus_metrics(self.metrics_url)
+        )
         if "vllm:num_requests_running" in self.snap_t1:
             with self._lock:
                 self._samples.append(self.snap_t1["vllm:num_requests_running"])
