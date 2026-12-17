@@ -25,6 +25,13 @@ from typing import Any
 
 import yaml
 
+XLSUM_REPO_ID = "csebuetnlp/xlsum"
+XLSUM_PARQUET_FILENAME = "vietnamese/test/0000.parquet"
+XLSUM_PARQUET_REVISION = "refs/convert/parquet"
+XLSUM_PARQUET_TEST_URL = (
+    "hf://datasets/csebuetnlp/xlsum@refs/convert/parquet/vietnamese/test/0000.parquet"
+)
+
 
 XLSUM_REPO_ID = "csebuetnlp/xlsum"
 XLSUM_PARQUET_FILENAME = "vietnamese/test/0000.parquet"
