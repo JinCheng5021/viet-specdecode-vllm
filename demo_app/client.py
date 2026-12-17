@@ -1,7 +1,8 @@
-"""Tiện ích tải mẫu đóng băng, lắp prompt chuẩn và tạo payload cho demo_app."""
+"""Tiện ích tải mẫu đóng băng, lắp prompt chuẩn và tổng hợp file cho demo_app."""
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -16,13 +17,30 @@ except ImportError:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PROMPTS_DIR = REPO_ROOT / "configs" / "prompts"
 FROZEN_DIR = REPO_ROOT / "data" / "frozen"
-PLOT_DIRS = (
-    REPO_ROOT / "analysis" / "system_plots",
-    REPO_ROOT / "results" / "figures",
-)
+FIGURES_DIR = REPO_ROOT / "results" / "figures"
+SYSTEM_PLOTS_DIR = REPO_ROOT / "analysis" / "system_plots"
+PLOT_DIRS = (FIGURES_DIR, SYSTEM_PLOTS_DIR)
 SYSTEM_SUMMARY_CSV = REPO_ROOT / "results" / "system_summary.csv"
 EVAL_DIR = REPO_ROOT / "results" / "eval"
-SYSTEM_PLOTS_DIR = REPO_ROOT / "analysis" / "system_plots"
+
+STEP1_EXPECTED_PLOTS: tuple[tuple[str, str], ...] = (
+    ("step1_tpot_speedup_b1_b8", "Bước 1 — So sánh TPOT & Hệ số tăng tốc (B=1 và B=8)"),
+    ("step1_throughput_b1_b8", "Bước 1 — Thông lượng sinh token (tokens/s) ở B=1 và B=8"),
+    (
+        "step1_tau_alpha_greedy_vs_sampling",
+        "Bước 1 — Độ dài chấp nhận (τ) & Tỷ lệ chấp nhận (α): Greedy vs. Sampling",
+    ),
+)
+
+PLOT_LABELS: dict[str, str] = {
+    **dict(STEP1_EXPECTED_PLOTS),
+    "step2_batch_k_crossover": "Bước 2 — Điểm gãy Batch Size × Độ sâu K",
+    "step2_adaptive_vs_fixed": "Bước 2 — DSpark Fixed-K vs. Adaptive Verification",
+    "step2_quant_headroom": "Bước 2 — Quantization (BF16 / W4A16 / W8A8) & Speedup Headroom",
+    "step2_cg_ctx": "Bước 2 — CUDA Graph vs. Eager & Context Length 1K–16K",
+    "nsys_breakdown": "Bước 2 — Phân rã thời gian GPU (Draft / Verify / CPU overhead)",
+    "pareto_frontier": "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng tiếng Việt",
+}
 
 TASK_CONFIG: dict[str, dict[str, Any]] = {
     "Tóm tắt văn bản (XL-Sum)": {
@@ -36,6 +54,35 @@ TASK_CONFIG: dict[str, dict[str, Any]] = {
         "prompt_file": PROMPTS_DIR / "math_cot.yaml",
         "dataset_file": FROZEN_DIR / "global_mgsm_vi_sweep64.jsonl",
         "default_max_tokens": 1024,
+    },
+}
+
+DEFAULT_PROMPTS: dict[str, dict[str, Any]] = {
+    "summarization.yaml": {
+        "system": (
+            "Bạn là trợ lý biên tập tin tức tiếng Việt chuyên nghiệp. Hãy tóm tắt chính xác, "
+            "khách quan và hoàn toàn trung thực với nội dung bài báo được cung cấp."
+        ),
+        "user_template": (
+            "Hãy tóm tắt bài báo tiếng Việt dưới đây thành một đoạn văn súc tích dài khoảng "
+            "3 đến 5 câu, bao quát đầy đủ các ý chính quan trọng nhất.\n\n"
+            "Tiêu đề: {title}\n\nNội dung bài báo:\n{source_text}"
+        ),
+        "recommended_max_tokens": 384,
+        "chat_template_kwargs": {"enable_thinking": False},
+    },
+    "math_cot.yaml": {
+        "system": (
+            "Bạn là giáo viên toán tại Việt Nam. Hãy giải bài toán một cách chính xác, "
+            "trình bày lời giải rõ ràng từng bước hoàn toàn bằng tiếng Việt."
+        ),
+        "user_template": (
+            "Hãy đọc kỹ bài toán dưới đây và trình bày lời giải từng bước một cách rõ ràng "
+            "bằng tiếng Việt.\nỞ dòng cuối cùng, ghi đáp án theo dạng: Đáp án cuối cùng: <số>\n\n"
+            "Bài toán:\n{question}"
+        ),
+        "recommended_max_tokens": 1024,
+        "chat_template_kwargs": {"enable_thinking": False},
     },
 }
 
@@ -81,36 +128,6 @@ class StreamStats:
     elapsed_s: float = 0.0
     tau: float | None = None
     error: str | None = None
-
-
-DEFAULT_PROMPTS: dict[str, dict[str, Any]] = {
-    "summarization.yaml": {
-        "system": (
-            "Bạn là trợ lý biên tập tin tức tiếng Việt chuyên nghiệp. Hãy tóm tắt chính xác, "
-            "khách quan và hoàn toàn trung thực với nội dung bài báo được cung cấp."
-        ),
-        "user_template": (
-            "Hãy tóm tắt bài báo tiếng Việt dưới đây thành một đoạn văn súc tích dài khoảng "
-            "3 đến 5 câu, bao quát đầy đủ các ý chính quan trọng nhất.\n\n"
-            "Tiêu đề: {title}\n\nNội dung bài báo:\n{source_text}"
-        ),
-        "recommended_max_tokens": 384,
-        "chat_template_kwargs": {"enable_thinking": False},
-    },
-    "math_cot.yaml": {
-        "system": (
-            "Bạn là giáo viên toán tại Việt Nam. Hãy giải bài toán một cách chính xác, "
-            "trình bày lời giải rõ ràng từng bước hoàn toàn bằng tiếng Việt."
-        ),
-        "user_template": (
-            "Hãy đọc kỹ bài toán dưới đây và trình bày lời giải từng bước một cách rõ ràng "
-            "bằng tiếng Việt.\nỞ dòng cuối cùng, ghi đáp án theo dạng: Đáp án cuối cùng: <số>\n\n"
-            "Bài toán:\n{question}"
-        ),
-        "recommended_max_tokens": 1024,
-        "chat_template_kwargs": {"enable_thinking": False},
-    },
-}
 
 
 def load_prompt_config(prompt_path: Path) -> dict[str, Any]:
@@ -209,11 +226,41 @@ def collect_plot_files() -> list[Path]:
     return files
 
 
+def group_plot_files(files: list[Path]) -> dict[str, list[Path]]:
+    groups: dict[str, list[Path]] = {
+        "Bước 1 — So sánh 4 thế hệ Drafter": [],
+        "Bước 2 — Tối ưu hệ thống & Profiling GPU (nsys)": [],
+        "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng": [],
+        "Biểu đồ khác": [],
+    }
+    for path in files:
+        stem = path.stem.lower()
+        if stem.startswith("step1"):
+            groups["Bước 1 — So sánh 4 thế hệ Drafter"].append(path)
+        elif stem.startswith(("step2", "nsys")):
+            groups["Bước 2 — Tối ưu hệ thống & Profiling GPU (nsys)"].append(path)
+        elif "pareto" in stem or stem.startswith("step3"):
+            groups["Bước 3 — Đường biên Pareto Tốc độ – Chất lượng"].append(path)
+        else:
+            groups["Biểu đồ khác"].append(path)
+    return {k: v for k, v in groups.items() if v}
+
+
+def plot_caption(img_path: Path) -> str:
+    label = PLOT_LABELS.get(img_path.stem, img_path.stem.replace("_", " "))
+    try:
+        rel = img_path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        rel = img_path.name
+    return f"{label} ({rel})"
+
+
 def collect_csv_files() -> list[Path]:
     candidates: list[Path] = []
     if SYSTEM_SUMMARY_CSV.exists():
         candidates.append(SYSTEM_SUMMARY_CSV)
-    for folder in (EVAL_DIR, SYSTEM_PLOTS_DIR):
+    # Chỉ đọc trực tiếp trong các thư mục chuẩn, không đi sâu vào dry_run/
+    for folder in (FIGURES_DIR, EVAL_DIR, SYSTEM_PLOTS_DIR):
         if folder.exists():
             candidates.extend(sorted(folder.glob("*.csv")))
     unique: list[Path] = []
@@ -224,6 +271,84 @@ def collect_csv_files() -> list[Path]:
             seen.add(res)
             unique.append(path)
     return unique
+
+
+def group_csv_files(files: list[Path]) -> dict[str, list[Path]]:
+    groups: dict[str, list[Path]] = {
+        "Hiệu năng hệ thống (Bước 1 & 2)": [],
+        "Đánh giá Toán & Kiểm chứng Lossless": [],
+        "Đánh giá Tóm tắt & Phân tích tiếng Việt": [],
+    }
+    for path in files:
+        name = path.name.lower()
+        if any(k in name for k in ("system_summary", "step1_", "step2_", "breakdown", "bottleneck")):
+            groups["Hiệu năng hệ thống (Bước 1 & 2)"].append(path)
+        elif any(k in name for k in ("math", "exact_match", "pilot")):
+            groups["Đánh giá Toán & Kiểm chứng Lossless"].append(path)
+        else:
+            groups["Đánh giá Tóm tắt & Phân tích tiếng Việt"].append(path)
+    return {k: v for k, v in groups.items() if v}
+
+
+def _read_csv_rows(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    try:
+        with path.open("r", encoding="utf-8", newline="") as fh:
+            return list(csv.DictReader(fh))
+    except OSError:
+        return []
+
+
+def compute_step1_highlights() -> dict[str, str]:
+    """Đọc nhanh vài chỉ số nổi bật của Bước 1 từ CSV thật trên repo."""
+    highlights: dict[str, str] = {}
+
+    sys_rows = _read_csv_rows(SYSTEM_SUMMARY_CSV)
+    best_math: tuple[float, str, str] | None = None
+    best_sum: tuple[float, str, str] | None = None
+    for row in sys_rows:
+        cid = row.get("config_id", "")
+        if row.get("dataset_scope") != "full" or "__b1__" not in cid or "__t0__" not in cid:
+            continue
+        try:
+            speedup = float(row.get("actual_speedup") or 0.0)
+        except ValueError:
+            continue
+        parts = cid.split("__")
+        drafter = parts[1] if len(parts) > 1 else cid
+        if drafter == "base":
+            continue
+        tau = row.get("pr_tau_mean") or row.get("ss_mean_acceptance_len") or ""
+        if cid.endswith("__math") and (best_math is None or speedup > best_math[0]):
+            best_math = (speedup, drafter, tau)
+        if cid.endswith("__sum") and (best_sum is None or speedup > best_sum[0]):
+            best_sum = (speedup, drafter, tau)
+
+    if best_math:
+        tau_s = f" (τ={float(best_math[2]):.2f})" if best_math[2] else ""
+        highlights["best_math"] = f"{best_math[0]:.2f}× — {best_math[1]}{tau_s}"
+    if best_sum:
+        tau_s = f" (τ={float(best_sum[2]):.2f})" if best_sum[2] else ""
+        highlights["best_sum"] = f"{best_sum[0]:.2f}× — {best_sum[1]}{tau_s}"
+
+    for row in _read_csv_rows(EVAL_DIR / "math_eval_summary.csv"):
+        if row.get("config_id", "").startswith("bf16__base__"):
+            try:
+                highlights["math_pass1"] = f"{float(row['pass_at_1_pct']):.1f}%"
+            except (KeyError, ValueError):
+                pass
+            break
+
+    for row in _read_csv_rows(EVAL_DIR / "sum_judge_summary.csv"):
+        if row.get("config_id", "").startswith("bf16__base__"):
+            try:
+                highlights["sum_judge"] = f"{float(row['overall_mean']):.2f} / 5.0"
+            except (KeyError, ValueError):
+                pass
+            break
+
+    return highlights
 
 
 def parse_prom_metric(metrics_text: str, metric_name: str) -> float | None:

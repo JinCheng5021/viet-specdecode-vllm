@@ -3,7 +3,7 @@
 - Tab 1: So sánh streaming song song 2 cột (Baseline vs. Speculative Decoding) với cờ
   enable_thinking=False tường minh và đồng hồ đo TTFT, TPOT, tok/s, tổng thời gian,
   Speedup và tau.
-- Tab 2: Dashboard tự động nạp biểu đồ và bảng số liệu CSV từ repo.
+- Tab 2: Dashboard tự động nạp biểu đồ Bước 1/2/3 và bảng số liệu CSV thật từ repo.
 """
 
 from __future__ import annotations
@@ -25,15 +25,20 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from demo_app.client import (  # noqa: E402
+    STEP1_EXPECTED_PLOTS,
     TASK_CONFIG,
     StreamStats,
     build_chat_payload,
     collect_csv_files,
     collect_plot_files,
+    compute_step1_highlights,
     format_user_prompt,
+    group_csv_files,
+    group_plot_files,
     load_frozen_samples,
     load_prompt_config,
     parse_prom_metric,
+    plot_caption,
 )
 
 
@@ -318,48 +323,58 @@ def _render_tab_streaming(
 
 
 def _render_tab_dashboard() -> None:
-    st.subheader("Biểu đồ thực nghiệm (`analysis/system_plots/` & `results/figures/`)")
+    highlights = compute_step1_highlights()
+    if highlights:
+        st.subheader("Tóm tắt nhanh kết quả Bước 1 (BF16 trên A100-40GB)")
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Tăng tốc Toán cao nhất (B=1)", highlights.get("best_math", "—"))
+        k2.metric("Tăng tốc Tóm tắt cao nhất (B=1)", highlights.get("best_sum", "—"))
+        k3.metric("Pass@1 Toán (BF16 Baseline)", highlights.get("math_pass1", "—"))
+        k4.metric("Gemini Judge Tóm tắt (BF16)", highlights.get("sum_judge", "—"))
+        st.divider()
+
+    st.subheader("Biểu đồ thực nghiệm (`results/figures/` & `analysis/system_plots/`)")
     png_files = collect_plot_files()
 
     if png_files:
-        for idx in range(0, len(png_files), 2):
-            cols = st.columns(2, gap="medium")
-            for col_idx, img_path in enumerate(png_files[idx : idx + 2]):
-                with cols[col_idx]:
-                    rel = img_path.relative_to(REPO_ROOT).as_posix()
-                    st.image(str(img_path), caption=f"{img_path.stem} ({rel})", use_container_width=True)
+        for group_name, paths in group_plot_files(png_files).items():
+            st.markdown(f"#### {group_name}")
+            for idx in range(0, len(paths), 2):
+                cols = st.columns(2, gap="medium")
+                for col_idx, img_path in enumerate(paths[idx : idx + 2]):
+                    with cols[col_idx]:
+                        st.image(
+                            str(img_path),
+                            caption=plot_caption(img_path),
+                            use_container_width=True,
+                        )
     else:
         st.info(
-            "Chưa có file biểu đồ `.png` trong `analysis/system_plots/` hoặc `results/figures/`. "
-            "Khi Sơn đẩy biểu đồ Bước 1–3 lên repo, tab này sẽ tự động hiển thị."
+            "Chưa có file ảnh `.png` trong `results/figures/` (đang chờ Sơn chạy "
+            "`analysis/system_plots/plot_step1.py` đẩy hình Bước 1 lên repo). "
+            "Khi có ảnh, giao diện sẽ tự động hiển thị theo từng bước:"
         )
-        c1, c2, c3 = st.columns(3)
-        c1.markdown(
-            "**1. Bước 1 — So sánh 4 Drafter**\n\n"
-            "TPOT, Throughput, Actual Speedup ở B=1, B=8 và so sánh `τ`/`α` giữa Greedy & Sampling."
-        )
-        c2.markdown(
-            "**2. Bước 2 — Tối ưu hệ thống & `nsys`**\n\n"
-            "Điểm gãy Batch Size, `K` cố định vs. Adaptive, CUDA Graph, Context 1K–16K và phân rã GPU."
-        )
-        c3.markdown(
-            "**3. Bước 3 — Đường biên Pareto**\n\n"
-            "Đánh đổi tốc độ và chất lượng tiếng Việt (Pass@1, ROUGE, Gemini Judge) giữa BF16/W4A16/W8A8."
-        )
+        cols = st.columns(len(STEP1_EXPECTED_PLOTS))
+        for col, (stem, desc) in zip(cols, STEP1_EXPECTED_PLOTS):
+            col.markdown(f"**`{stem}.png`**\n\n{desc}")
 
     st.divider()
-    st.subheader("Bảng số liệu tổng hợp (`results/` & `analysis/system_plots/`)")
+    st.subheader("Bảng số liệu thật trên repo (`results/`)")
     csv_files = collect_csv_files()
 
     if csv_files:
-        for csv_path in csv_files:
-            rel = csv_path.relative_to(REPO_ROOT).as_posix()
-            st.markdown(f"**`{rel}`**")
-            try:
-                df = pd.read_csv(csv_path)
-                st.dataframe(df, use_container_width=True)
-            except Exception as exc:
-                st.warning(f"Không đọc được `{rel}`: {exc}")
+        grouped = group_csv_files(csv_files)
+        sub_tabs = st.tabs(list(grouped.keys()))
+        for sub_tab, (_, paths) in zip(sub_tabs, grouped.items()):
+            with sub_tab:
+                for csv_path in paths:
+                    rel = csv_path.relative_to(REPO_ROOT).as_posix()
+                    with st.expander(f"`{rel}`", expanded=(csv_path.name == "system_summary.csv")):
+                        try:
+                            df = pd.read_csv(csv_path)
+                            st.dataframe(df, use_container_width=True)
+                        except Exception as exc:
+                            st.warning(f"Không đọc được `{rel}`: {exc}")
     else:
         st.caption(
             "Chưa có file CSV tổng hợp — bảng số liệu sẽ tự hiển thị khi nhóm cập nhật "
