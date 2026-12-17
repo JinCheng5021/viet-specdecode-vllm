@@ -64,4 +64,18 @@ While speculative decoding \citep{leviathan2023fast} is theoretically distributi
 \paragraph{Mathematical Reasoning Accuracy and Failure Modes (Part 3B).}
 To evaluate Vietnamese mathematical reasoning without penalizing valid locale formatting, we first strip both closed \texttt{<think>...</think>} blocks and truncated unclosed \texttt{<think>} prefixes, then extract the predicted number using a five-tier priority parser: (1)~the canonical Vietnamese answer prefix, (2)~GSM8K \texttt{####} markers, (3)~\LaTeX{} \texttt{\textbackslash boxed\{...\}}, (4)~secondary Vietnamese answer prefixes, and (5)~the trailing numeric token. When an equation appears on the answer line (e.g., $5 + 3 = 8$), the right-hand side after the final equality sign is prioritized. Extracted strings are normalized across both Vietnamese (\texttt{1.200.000}, \texttt{12,5}) and international (\texttt{1,200,000}, \texttt{12.5}) conventions and compared via exact \texttt{Decimal} equality for Pass@1. Over the full unstripped \texttt{output\_text}, we additionally track three failure modes: CJK ideograph leakage matching \texttt{[\textbackslash u4e00-\textbackslash u9fff]}, consecutive repetition loops where any contiguous span of $\ge 8$ word/punctuation tokens repeats $\ge 3$ consecutive times, and context truncation (\texttt{finish\_reason == "length"}), alongside mean completion tokens.
 
-% TODO(Hoang): Add Vietnamese syllable-normalized ROUGE-1/2/L and Gemini Judge (gemini-3.5-flash-lite) rubric.
+\paragraph{Summarization Quality (Part 3B).}
+We normalize candidate and reference summaries to Unicode NFC, lowercase them,
+replace Unicode punctuation with spaces, and split on whitespace to obtain
+Vietnamese syllables. We report the mean F1 score across samples for ROUGE-1,
+ROUGE-2, and ROUGE-L on a 0--100 scale. We also record the truncation rate and
+mean completion length in tokens.
+
+The Gemini judge (\texttt{gemini-3.5-flash-lite}, temperature 0) receives the
+source article, reference summary, and candidate. It returns JSON with three
+integer scores from 1 to 5 covering faithfulness, coverage of main points, and
+Vietnamese naturalness, plus a short rationale. We average the three criterion
+means for each configuration. We evaluate 300 XL-Sum articles per configuration
+at batch size 1 and temperature 0 for the BF16 target-only baseline and the
+selected drafter configurations for W4A16 and W8A8. The BF16 speculative
+configuration inherits baseline quality only if token-level equality is verified.

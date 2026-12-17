@@ -246,6 +246,34 @@ def test_gemini_judge_rate_limiter_backoff_and_resume(tmp_path: Path):
     assert pytest.approx(float(srows[0]["overall_mean"]), abs=1e-4) == (5 + 4 + 5) / 3.0
 
 
+def test_gemini_judge_cli_keeps_dry_runs_out_of_benchmark_checkpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    checkpoint = tmp_path / "gemini_judge_raw.jsonl"
+    monkeypatch.setattr(gemini_judge, "DEFAULT_RAW_JUDGE_PATH", checkpoint)
+    monkeypatch.setattr(gemini_judge, "GeminiLiveBackend", gemini_judge.MockGeminiBackend)
+
+    assert gemini_judge.main(["--dry-run", "--dry-run-samples", "1", "--mock-api"]) == 0
+    mock_checkpoint = tmp_path / "dry_run" / "mock" / checkpoint.name
+    assert mock_checkpoint.is_file()
+    assert not checkpoint.exists()
+
+    assert gemini_judge.main(["--dry-run", "--dry-run-samples", "1"]) == 0
+    dry_checkpoint = tmp_path / "dry_run" / checkpoint.name
+    assert dry_checkpoint.is_file()
+    assert not checkpoint.exists()
+
+    candidate = json.loads(mock_checkpoint.read_text(encoding="utf-8"))
+    raw_path = tmp_path / "benchmark.jsonl"
+    candidate["output_text"] = "Một bản tóm tắt từ benchmark."
+    raw_path.write_text(json.dumps(candidate) + "\n", encoding="utf-8")
+    assert gemini_judge.main(["--raw-files", str(raw_path)]) == 0
+
+    saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+    assert saved["judge_uid"] == candidate["judge_uid"]
+    assert (tmp_path / gemini_judge.DEFAULT_SUMMARY_CSV.name).is_file()
+
+
 def test_tokenizer_fertility_separation_and_schemas(tmp_path: Path):
     fake_tok = _FakeWhitespaceOffsetTokenizer()
     f_csv = tmp_path / "vn_fertility_summary.csv"

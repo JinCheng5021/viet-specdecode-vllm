@@ -2,3 +2,18 @@
 \label{sec:discussion}
 
 % Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (phân tích tiếng Việt) dịch phần này từ bản tiếng Anh.
+
+\paragraph{Ảnh hưởng của tách từ tiếng Việt và cấu trúc tác vụ lên $\tau$.}
+Trên cả hai bộ dữ liệu, Qwen3-8B giữ mức fertility thấp trên lời văn tiếng
+Việt (1,15 trên XL-Sum và 1,18 trên Global-MGSM) do phần lớn âm tiết phổ biến
+đã nằm trong từ điển, trong khi cụm số và biểu thức bị phân mảnh mạnh
+(fertility 3,17 trên XL-Sum và 2,02 trên Global-MGSM, với 82,30\% và 60,47\%
+bị tách thành nhiều token). Tuy nhiên, mức độ bất định ở cấp độ tác vụ mới là
+yếu tố chi phối $\tau$: trên XL-Sum, các drafter đạt $\tau$ thấp hơn đáng kể
+so với Global-MGSM dù nhạy mạnh với mức kế thừa cụm từ bài gốc ($\rho$ tới
+0,749), do diễn đạt lại khi tóm tắt có nhiều nhánh lựa chọn hơn khung dẫn giải
+toán học từng bước ($\rho$ tới 0,512 theo độ dài lời giải). Đáng chú ý, ngay
+trong tác vụ tóm tắt, các âm tiết tiếng Việt bị tách đa subword lại tương quan
+thuận với $\tau$ ($\rho \approx 0,19\text{--}0,24$), cho thấy khi token đầu của
+âm tiết mang dấu đã được chốt, drafter đoán rất chính xác phần tiếp nối có tính
+tất định cao.

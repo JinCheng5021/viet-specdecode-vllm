@@ -55,11 +55,13 @@ global_mgsm | overall          |       250 |                    14479 |         
   * `test_token_acceptance_vi_correlation_schema` — `PASSED`
 * **Dry-run `gemini_judge.py` (12 mẫu `xlsum` với `--mock-api`):** Đã kiểm chứng thành công quy trình tạo prompt, structured output schema, checkpoint/resume theo `judge_uid`, và tổng hợp `sum_judge_summary.csv` (`judged_now=12`, ước lượng từ mock backend: `mean_prompt_tokens=1183.83`, `mean_output_tokens=36.0`, `mean_total_tokens=1219.83`, tương đương ~`1,097,850` tokens cho 900 mẫu). *(Ghi chú: chưa có `GEMINI_API_KEY` trong môi trường hiện tại nên chưa chạy live API call tới `gemini-3.5-flash-lite`; xem Mục 3).*
 
+Lần chạy lại ngày 13/12 lưu [log dry-run giả lập](../../../eval_nlp/sum_eval/dry_run_mock_log.json). Cả 12 bản ghi đều hợp lệ theo schema. Lần chạy tiếp bỏ qua đủ 12 mẫu đã lưu và tạo 0 bản ghi mới. CLI mặc định lưu checkpoint của dry-run Gemini thật trong `results/eval/dry_run/` và dry-run giả lập trong `results/eval/dry_run/mock/`.
+
 ---
 
 ## 3. Vấn đề gặp phải & Điểm cần hoàn tất
 
-1. **Chưa chạy live dry-run `gemini-3.5-flash-lite` trên API thật:** Máy hiện tại chưa cấu hình biến môi trường `GEMINI_API_KEY` / file `.env`. Ngay sau khi điền `GEMINI_API_KEY` vào `.env`, chỉ cần chạy lệnh dưới đây (mất ~60 giây với giới hạn 12 RPM) để xuất log live dry-run trước khi mở PR:
+1. **Chưa chạy live dry-run `gemini-3.5-flash-lite` trên API thật.** Máy hiện tại cần `GEMINI_API_KEY` trong môi trường hoặc file `.env` để chạy lệnh sau.
    ```bash
    .venv/bin/python -m eval_nlp.sum_eval.gemini_judge --dry-run --dry-run-samples 12 --log-out eval_nlp/sum_eval/dry_run_log.json
    ```
@@ -81,5 +83,6 @@ global_mgsm | overall          |       250 |                    14479 |         
 
 ## 5. Kế hoạch Tuần 2
 
-* Chạy live dry-run 12 mẫu `gemini-3.5-flash-lite` khi có `GEMINI_API_KEY` và mở PR nhánh `hoang` $\to$ `main`.
+* Chạy live dry-run 12 mẫu `gemini-3.5-flash-lite` khi có `GEMINI_API_KEY`. Mã Tuần 1 đã vào `main` ở commit `6b1cc6a`.
 * Khi Thành (TV1) đẩy log Bước 1 (`results/raw/*.jsonl.gz`), chạy `eval_nlp/vn_analysis/token_acceptance_vi.py` để hoàn tất phân tích tương quan $\tau$ (`results/eval/vn_tau_correlation.csv`) cho bài báo.
+* Chạy ROUGE và Gemini Judge Bước 3B khi có log đầy đủ của 300 bài XL-Sum ở mỗi cấu hình BF16 baseline, W4A16 và W8A8 đã chốt. Gửi hai bảng điểm theo `config_id` cho Sơn để ghép biểu đồ Pareto. Điểm chất lượng BF16 chỉ áp dụng cho cấu hình BF16 có drafter sau khi Tín xác nhận khớp token ở Bước 3A.
