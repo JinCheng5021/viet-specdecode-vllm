@@ -1,8 +1,8 @@
-"""Server giả lập (mock) chuẩn OpenAI API để test demo_app không cần GPU.
+"""Mock OpenAI-compatible server để chạy thử demo_app trên máy cá nhân (không cần GPU).
 
-Chạy đồng thời 2 HTTP server trên localhost:
-- Port 8001: Baseline (Qwen3-8B BF16, ~30 tok/s, TTFT ~180 ms)
-- Port 8002: Optimized (Speculative Decoding, ~80 tok/s, TTFT ~110 ms, tau ~4.2)
+Mở 2 cổng song song:
+- 8001: Baseline (Qwen3-8B BF16, ~30 tok/s, TTFT ~180ms)
+- 8002: Optimized (Speculative Decoding, ~80 tok/s, TTFT ~110ms, tau ~4.2)
 """
 
 from __future__ import annotations
@@ -16,26 +16,26 @@ from typing import Any
 import uuid
 
 SAMPLE_SUM_TEXT = (
-    "Bản tóm tắt (giả lập): Các mô hình ngôn ngữ lớn khi sinh văn bản tiếng Việt thường gặp "
-    "tình trạng nghẽn băng thông bộ nhớ GPU do cơ chế sinh tuần tự từng token và mức độ phân "
-    "mảnh từ cao. Việc áp dụng Speculative Decoding với các bộ đoán thế hệ mới như EAGLE-3, "
-    "DFlash và DSpark trên vLLM giúp mô hình đích kiểm tra song song nhiều token cùng lúc, "
-    "tăng tốc độ sinh lên hơn 2,5 lần mà vẫn bảo toàn nguyên vẹn chất lượng đầu ra."
+    "Bản tóm tắt (mock): Các mô hình ngôn ngữ lớn khi sinh văn bản tiếng Việt thường bị nghẽn "
+    "băng thông bộ nhớ GPU do cơ chế sinh tuần tự và mức độ phân mảnh token cao. Áp dụng "
+    "Speculative Decoding với các bộ đoán như EAGLE-3, DFlash và DSpark trên vLLM giúp mô hình "
+    "đích kiểm tra song song nhiều token cùng lúc, tăng tốc độ sinh chữ hơn 2,5 lần mà vẫn giữ "
+    "nguyên chất lượng đầu ra."
 )
 
 SAMPLE_MATH_TEXT = (
-    "Lời giải từng bước (giả lập):\n"
-    "Bước 1: Tổng số quyển sách ban đầu ở cả hai ngăn là 48 + 36 = 84 quyển.\n"
-    "Bước 2: Sau khi chuyển 12 quyển từ ngăn thứ nhất sang ngăn thứ hai, số sách ở ngăn "
-    "thứ nhất còn lại 48 - 12 = 36 quyển, và ngăn thứ hai có 36 + 12 = 48 quyển.\n"
-    "Bước 3: Hiệu số sách giữa ngăn thứ hai và ngăn thứ nhất là 48 - 36 = 12 quyển.\n"
-    "Đáp án cuối cùng: 12"
+    "Bước 1: Đọc kỹ các dữ kiện và tách từng phép tính theo yêu cầu bài toán.\n"
+    "Bước 2: Tính giá trị trung gian sau khi áp dụng các điều kiện thay đổi.\n"
+    "Bước 3: Đối chiếu lại đơn vị và kiểm tra tính hợp lý của kết quả.\n"
+    "Đáp án cuối cùng: 64"
+)
+
+MOCK_THINK_PREFIX = (
+    "<think>\nKiểm tra nhanh dữ kiện đề bài và lập kế hoạch trình bày từng bước...\n</think>\n\n"
 )
 
 
 class ServerMetricsState:
-    """Lưu bộ đếm Prometheus giả lập cho mỗi server."""
-
     def __init__(self, mode: str, model_name: str, tok_per_s: float, ttft_s: float) -> None:
         self.mode = mode
         self.model_name = model_name
@@ -45,20 +45,19 @@ class ServerMetricsState:
         self.generation_tokens_total = 0
         self.spec_drafts_total = 0
         self.spec_accepted_total = 0
+        self.last_chat_template_kwargs: dict[str, Any] | None = None
 
     def record_tokens(self, n_tokens: int) -> None:
-        """Cập nhật bộ đếm token sinh ra và thống kê speculative decoding."""
         with self.lock:
             self.generation_tokens_total += n_tokens
             if self.mode == "optimized":
-                # Mô phỏng độ dài chấp nhận trung bình tau ~ 4.2 (1 + accepted/drafts)
+                # Giả lập tau ~ 4.2 (1 + accepted / drafts)
                 drafts = max(1, round(n_tokens / 4.2))
                 accepted = max(0, n_tokens - drafts)
                 self.spec_drafts_total += drafts
                 self.spec_accepted_total += accepted
 
     def render_prometheus(self) -> str:
-        """Xuất chuỗi metrics theo đúng định dạng Prometheus của vLLM."""
         with self.lock:
             lines = [
                 "# HELP vllm:generation_tokens_total Number of generation tokens processed.",
@@ -82,32 +81,24 @@ class ServerMetricsState:
             return "\n".join(lines) + "\n"
 
 
-def _pick_mock_response(messages: list[dict[str, Any]]) -> str:
-    """Chọn câu trả lời mẫu tiếng Việt dựa trên nội dung prompt."""
+def _pick_mock_response(messages: list[dict[str, Any]], enable_thinking: bool) -> str:
     joined = " ".join(str(m.get("content", "")) for m in messages).lower()
-    math_keywords = ("toán", "tính", "bao nhiêu", "phương trình", "lời giải", "mgsm")
-    if any(kw in joined for kw in math_keywords):
-        return SAMPLE_MATH_TEXT
-    return SAMPLE_SUM_TEXT
+    math_keywords = ("bài toán", "đáp án cuối cùng", "giáo viên toán", "mgsm", "phương trình")
+    body = SAMPLE_MATH_TEXT if any(kw in joined for kw in math_keywords) else SAMPLE_SUM_TEXT
+    # Mô phỏng đúng hành vi mặc định của Qwen3-8B: quên tắt thinking sẽ sinh khối <think>
+    return f"{MOCK_THINK_PREFIX}{body}" if enable_thinking else body
 
 
 def _tokenize_for_stream(text: str) -> list[str]:
-    """Tách văn bản thành các mảnh nhỏ giữ nguyên khoảng trắng để stream mượt."""
     words = text.split(" ")
-    chunks: list[str] = []
-    for idx, word in enumerate(words):
-        chunks.append(word if idx == 0 else f" {word}")
-    return chunks
+    return [w if i == 0 else f" {w}" for i, w in enumerate(words)]
 
 
 def make_handler(state: ServerMetricsState) -> type[BaseHTTPRequestHandler]:
-    """Tạo HTTP handler gắn với trạng thái riêng của từng server."""
-
     class MockVLLMHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:
-            # Ẩn log HTTP mặc định để terminal gọn khi chạy demo
             return
 
         def _send_json(self, status: int, payload: dict[str, Any]) -> None:
@@ -122,7 +113,12 @@ def make_handler(state: ServerMetricsState) -> type[BaseHTTPRequestHandler]:
             if self.path == "/health":
                 self._send_json(
                     200,
-                    {"status": "ok", "mode": state.mode, "model": state.model_name},
+                    {
+                        "status": "ok",
+                        "mode": state.mode,
+                        "model": state.model_name,
+                        "last_chat_template_kwargs": state.last_chat_template_kwargs,
+                    },
                 )
                 return
             if self.path == "/metrics":
@@ -151,8 +147,16 @@ def make_handler(state: ServerMetricsState) -> type[BaseHTTPRequestHandler]:
             messages = req_data.get("messages") or []
             stream = bool(req_data.get("stream", False))
             max_tokens = int(req_data.get("max_tokens", 384))
-            reply_text = _pick_mock_response(messages)
-            chunks = _tokenize_for_stream(reply_text)[:max(1, max_tokens)]
+            chat_kwargs = req_data.get("chat_template_kwargs")
+            state.last_chat_template_kwargs = chat_kwargs if isinstance(chat_kwargs, dict) else None
+
+            # Qwen3-8B mặc định bật thinking nếu không truyền enable_thinking=False
+            enable_thinking = True
+            if isinstance(chat_kwargs, dict) and "enable_thinking" in chat_kwargs:
+                enable_thinking = bool(chat_kwargs["enable_thinking"])
+
+            reply_text = _pick_mock_response(messages, enable_thinking=enable_thinking)
+            chunks = _tokenize_for_stream(reply_text)[: max(1, max_tokens)]
             completion_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
             created_ts = int(time.time())
 
@@ -232,7 +236,6 @@ def start_mock_servers(
     baseline_port: int = 8001,
     optimized_port: int = 8002,
 ) -> tuple[ThreadingHTTPServer, ThreadingHTTPServer]:
-    """Khởi động song song 2 mock server trên các thread nền."""
     base_state = ServerMetricsState("baseline", "Qwen/Qwen3-8B", tok_per_s=30.0, ttft_s=0.18)
     opt_state = ServerMetricsState(
         "optimized", "Qwen/Qwen3-8B (SpecDecode)", tok_per_s=80.0, ttft_s=0.11
@@ -249,18 +252,16 @@ def start_mock_servers(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Đọc tham số dòng lệnh."""
     parser = argparse.ArgumentParser(
-        description="Chạy 2 server giả lập OpenAI API cho ứng dụng demo Streamlit."
+        description="Chạy 2 mock server OpenAI API cho ứng dụng demo Streamlit."
     )
-    parser.add_argument("--host", default="127.0.0.1", help="Địa chỉ bind (mặc định: 127.0.0.1).")
-    parser.add_argument("--baseline-port", type=int, default=8001, help="Cổng server Baseline.")
-    parser.add_argument("--optimized-port", type=int, default=8002, help="Cổng server Optimized.")
+    parser.add_argument("--host", default="127.0.0.1", help="Host bind (mặc định: 127.0.0.1).")
+    parser.add_argument("--baseline-port", type=int, default=8001, help="Cổng Baseline.")
+    parser.add_argument("--optimized-port", type=int, default=8002, help="Cổng Optimized.")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Chạy 2 mock server cho tới khi nhấn Ctrl+C."""
     args = parse_args(argv)
     base_srv, opt_srv = start_mock_servers(
         host=args.host,

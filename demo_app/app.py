@@ -1,18 +1,17 @@
-"""Giao diện Web Demo (Streamlit) cho đề tài Speculative Decoding tiếng Việt.
+"""Giao diện Streamlit cho demo Speculative Decoding tiếng Việt trên Qwen3-8B & vLLM.
 
-Gồm 2 tab theo đúng đặc tả PROPOSAL.md:
-- Tab 1: So sánh trực tiếp song song 2 cột streaming (Baseline vs. Speculative Decoding)
-         kèm đồng hồ nhảy chỉ số thời gian thực (tokens/s, TPOT, TTFT, Speedup, tau).
-- Tab 2: Dashboard tổng hợp biểu đồ (từ results/figures/) và bảng số liệu nghiên cứu.
+- Tab 1: So sánh streaming song song 2 cột (Baseline vs. Speculative Decoding) với cờ
+  enable_thinking=False tường minh và đồng hồ đo TTFT, TPOT, tok/s, tổng thời gian,
+  Speedup và tau.
+- Tab 2: Dashboard tự động nạp biểu đồ và bảng số liệu CSV từ repo.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 import json
 from pathlib import Path
-import re
+import sys
 import time
 from typing import Any
 
@@ -20,75 +19,31 @@ import httpx
 import pandas as pd
 import streamlit as st
 
+# Đảm bảo chạy trực tiếp `streamlit run demo_app/app.py` vẫn import được demo_app.client
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FIGURES_DIR = REPO_ROOT / "results" / "figures"
-SYSTEM_SUMMARY_CSV = REPO_ROOT / "results" / "system_summary.csv"
-EVAL_DIR = REPO_ROOT / "results" / "eval"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-SAMPLE_INPUTS: dict[str, dict[str, str]] = {
-    "Tóm tắt văn bản (XL-Sum)": {
-        "Bản tin kinh tế - công nghệ": (
-            "Hãy tóm tắt bài báo sau trong khoảng 3 đến 5 câu tiếng Việt súc tích:\n\n"
-            "Trong năm qua, nhiều doanh nghiệp công nghệ tại Việt Nam đã đẩy mạnh ứng dụng "
-            "mô hình ngôn ngữ lớn vào hệ thống chăm sóc khách hàng và tra cứu văn bản nội bộ. "
-            "Tuy nhiên, chi phí vận hành GPU vẫn là rào cản lớn khi thời gian phản hồi cho các "
-            "tác vụ sinh văn bản dài thường bị chậm do nút cổ chai băng thông bộ nhớ."
-        ),
-        "Bản tin giáo dục - nghiên cứu": (
-            "Hãy tóm tắt bài báo sau trong khoảng 3 đến 5 câu tiếng Việt súc tích:\n\n"
-            "Các nhóm nghiên cứu Xử lý Ngôn ngữ Tự nhiên đang tập trung tối ưu hóa tốc độ suy "
-            "luận cho mô hình đa ngôn ngữ trên tiếng Việt. Do đặc thù dấu thanh và cách tách "
-            "từ, câu tiếng Việt thường cần nhiều token hơn tiếng Anh có cùng ý nghĩa, khiến "
-            "việc tăng tốc giải mã trở nên đặc biệt cần thiết."
-        ),
-    },
-    "Giải toán suy luận (Global-MGSM)": {
-        "Bài toán chuyển sách giữa hai ngăn": (
-            "Hãy giải bài toán sau từng bước bằng tiếng Việt và ghi rõ đáp án số cuối cùng:\n\n"
-            "Một tủ sách có hai ngăn. Ngăn thứ nhất có 48 quyển sách, ngăn thứ hai có 36 quyển "
-            "sách. Nếu chuyển 12 quyển từ ngăn thứ nhất sang ngăn thứ hai thì ngăn thứ hai nhiều "
-            "hơn ngăn thứ nhất bao nhiêu quyển sách?"
-        ),
-        "Bài toán tính quãng đường": (
-            "Hãy giải bài toán sau từng bước bằng tiếng Việt và ghi rõ đáp án số cuối cùng:\n\n"
-            "Một xe máy đi từ A đến B với vận tốc 40 km/giờ trong 2 giờ đầu, sau đó tăng vận "
-            "tốc lên 50 km/giờ và đi thêm 1,5 giờ nữa thì tới B. Tính tổng quãng đường AB."
-        ),
-    },
-}
-
-
-@dataclass
-class StreamStats:
-    """Lưu trạng thái và chỉ số đo trực tiếp cho một luồng sinh chữ."""
-
-    text: str = ""
-    tokens: int = 0
-    ttft_ms: float | None = None
-    tpot_ms: float | None = None
-    tok_per_s: float = 0.0
-    elapsed_s: float = 0.0
-    tau: float | None = None
-    error: str | None = None
-
-
-def _parse_prom_metric(metrics_text: str, metric_name: str) -> float | None:
-    """Trích xuất giá trị số của một Prometheus counter từ text /metrics."""
-    pattern = re.compile(rf"^{re.escape(metric_name)}(?:\{{[^}}]*\}})?\s+([0-9eE.+\-]+)", re.M)
-    matches = pattern.findall(metrics_text)
-    if not matches:
-        return None
-    return sum(float(m) for m in matches)
+from demo_app.client import (  # noqa: E402
+    TASK_CONFIG,
+    StreamStats,
+    build_chat_payload,
+    collect_csv_files,
+    collect_plot_files,
+    format_user_prompt,
+    load_frozen_samples,
+    load_prompt_config,
+    parse_prom_metric,
+)
 
 
 async def _read_spec_counters(client: httpx.AsyncClient, base_url: str) -> tuple[float, float] | None:
-    """Đọc tổng số lượt draft và token được chấp nhận từ endpoint /metrics."""
     try:
         resp = await client.get(f"{base_url.rstrip('/')}/metrics", timeout=2.0)
         if resp.status_code != 200:
             return None
-        drafts = _parse_prom_metric(resp.text, "vllm:spec_decode_num_drafts_total")
-        accepted = _parse_prom_metric(resp.text, "vllm:spec_decode_num_accepted_tokens_total")
+        drafts = parse_prom_metric(resp.text, "vllm:spec_decode_num_drafts_total")
+        accepted = parse_prom_metric(resp.text, "vllm:spec_decode_num_accepted_tokens_total")
         if drafts is None or accepted is None:
             return None
         return drafts, accepted
@@ -99,26 +54,13 @@ async def _read_spec_counters(client: httpx.AsyncClient, base_url: str) -> tuple
 async def _stream_one_endpoint(
     client: httpx.AsyncClient,
     base_url: str,
-    model_name: str,
-    prompt: str,
-    temperature: float,
-    max_tokens: int,
+    payload: dict[str, Any],
     stats: StreamStats,
     text_box: Any,
-    metrics_box: Any,
     render_fn: Any,
     is_optimized: bool = False,
 ) -> None:
-    """Gọi OpenAI-compatible streaming API và cập nhật UI theo từng chunk."""
     url = f"{base_url.rstrip('/')}/v1/chat/completions"
-    payload = {
-        "model": model_name,
-        "messages": [{"role": "user", "content": prompt}],
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "stream": True,
-    }
-
     before_spec = await _read_spec_counters(client, base_url) if is_optimized else None
     t_start = time.perf_counter()
     first_token_time: float | None = None
@@ -167,12 +109,13 @@ async def _stream_one_endpoint(
                 else:
                     stats.tok_per_s = stats.tokens / max(1e-3, stats.elapsed_s)
 
-                # Giới hạn tần suất vẽ lại để tránh nghẽn UI Streamlit
+                # Giới hạn tần suất vẽ lại (~25fps) để UI không bị giật
                 if now - last_render >= 0.04:
                     text_box.markdown(stats.text)
                     render_fn()
                     last_render = now
 
+        stats.elapsed_s = time.perf_counter() - t_start
         if is_optimized and before_spec is not None:
             after_spec = await _read_spec_counters(client, base_url)
             if after_spec is not None:
@@ -194,7 +137,6 @@ def _render_metrics_panel(
     baseline_stats: StreamStats | None = None,
     is_optimized: bool = False,
 ) -> None:
-    """Hiển thị hàng đồng hồ chỉ số thời gian thực ngay dưới cột kết quả."""
     with container.container():
         if stats.error:
             st.error(stats.error)
@@ -203,43 +145,38 @@ def _render_metrics_panel(
         ttft_str = f"{stats.ttft_ms:.0f} ms" if stats.ttft_ms is not None else "—"
         tpot_str = f"{stats.tpot_ms:.1f} ms" if stats.tpot_ms is not None else "—"
         tps_str = f"{stats.tok_per_s:.1f} tok/s" if stats.tok_per_s > 0 else "—"
+        total_str = f"{stats.elapsed_s:.2f} s" if stats.elapsed_s > 0 else "—"
+
+        r1 = st.columns(3)
+        r1[0].metric("Tốc độ sinh", tps_str)
+        r1[1].metric("TPOT", tpot_str)
+        r1[2].metric("TTFT", ttft_str)
 
         if is_optimized:
-            c1, c2, c3, c4, c5 = st.columns(5)
-            c1.metric("Tốc độ sinh", tps_str)
-            c2.metric("TPOT", tpot_str)
-            c3.metric("TTFT", ttft_str)
-
             speedup_str = "—"
             if baseline_stats and baseline_stats.tok_per_s > 0 and stats.tok_per_s > 0:
-                speedup = stats.tok_per_s / baseline_stats.tok_per_s
-                speedup_str = f"{speedup:.2f}×"
-            c4.metric("Hệ số tăng tốc", speedup_str)
-
+                speedup_str = f"{stats.tok_per_s / baseline_stats.tok_per_s:.2f}×"
             tau_str = f"{stats.tau:.2f}" if stats.tau is not None else "N/A"
-            c5.metric("Độ dài chấp nhận (τ)", tau_str)
+            r2 = st.columns(3)
+            r2[0].metric("Tổng thời gian", total_str)
+            r2[1].metric("Hệ số tăng tốc", speedup_str)
+            r2[2].metric("Độ dài chấp nhận (τ)", tau_str)
         else:
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Tốc độ sinh", tps_str)
-            c2.metric("TPOT", tpot_str)
-            c3.metric("TTFT", ttft_str)
-            c4.metric("Số mảnh/token", str(stats.tokens))
+            r2 = st.columns(2)
+            r2[0].metric("Tổng thời gian", total_str)
+            r2[1].metric("Số mảnh/token", str(stats.tokens))
 
 
 async def _run_comparison(
     base_url: str,
     opt_url: str,
-    base_model: str,
-    opt_model: str,
-    prompt: str,
-    temperature: float,
-    max_tokens: int,
+    base_payload: dict[str, Any],
+    opt_payload: dict[str, Any],
     base_text_box: Any,
     opt_text_box: Any,
     base_metrics_box: Any,
     opt_metrics_box: Any,
 ) -> None:
-    """Chạy song song 2 request streaming Baseline và Optimized."""
     base_stats = StreamStats()
     opt_stats = StreamStats()
 
@@ -254,26 +191,18 @@ async def _run_comparison(
             _stream_one_endpoint(
                 client=client,
                 base_url=base_url,
-                model_name=base_model,
-                prompt=prompt,
-                temperature=temperature,
-                max_tokens=max_tokens,
+                payload=base_payload,
                 stats=base_stats,
                 text_box=base_text_box,
-                metrics_box=base_metrics_box,
                 render_fn=render_both,
                 is_optimized=False,
             ),
             _stream_one_endpoint(
                 client=client,
                 base_url=opt_url,
-                model_name=opt_model,
-                prompt=prompt,
-                temperature=temperature,
-                max_tokens=max_tokens,
+                payload=opt_payload,
                 stats=opt_stats,
                 text_box=opt_text_box,
-                metrics_box=opt_metrics_box,
                 render_fn=render_both,
                 is_optimized=True,
             ),
@@ -281,7 +210,6 @@ async def _run_comparison(
 
 
 def _check_health(url: str) -> tuple[bool, str]:
-    """Kiểm tra nhanh trạng thái /health của server."""
     try:
         resp = httpx.get(f"{url.rstrip('/')}/health", timeout=2.0)
         if resp.status_code == 200:
@@ -291,45 +219,93 @@ def _check_health(url: str) -> tuple[bool, str]:
         return False, f"Không kết nối được ({exc.__class__.__name__})"
 
 
+def _sample_label(sample: dict[str, Any], task_key: str) -> str:
+    sid = sample.get("sample_id", "sample")
+    lbin = sample.get("length_bin", "")
+    preview = sample.get("title") if task_key == "sum" else sample.get("question", "")
+    preview_short = str(preview)[:65].replace("\n", " ")
+    return f"[{sid} | {lbin}] {preview_short}"
+
+
 def _render_tab_streaming(
     base_url: str,
     opt_url: str,
     base_model: str,
     opt_model: str,
     temperature: float,
-    max_tokens: int,
+    max_tokens_override: int | None,
 ) -> None:
-    """Dựng Tab 1: So sánh trực tiếp song song 2 cột."""
-    task_name = st.selectbox("Chọn tác vụ tiếng Việt", list(SAMPLE_INPUTS.keys()))
-    sample_dict = SAMPLE_INPUTS[task_name]
-    sample_label = st.selectbox("Chọn mẫu câu có sẵn", list(sample_dict.keys()))
-    prompt = st.text_area("Prompt đầu vào (có thể chỉnh sửa)", value=sample_dict[sample_label], height=140)
+    task_name = st.selectbox("Chọn tác vụ tiếng Việt", list(TASK_CONFIG.keys()))
+    cfg = TASK_CONFIG[task_name]
+    task_key = cfg["task_key"]
+
+    prompt_cfg = load_prompt_config(cfg["prompt_file"])
+    samples = load_frozen_samples(cfg["dataset_file"], task_key=task_key)
+    labels = [_sample_label(s, task_key) for s in samples]
+    selected_idx = st.selectbox(
+        "Chọn mẫu từ tập dữ liệu đóng băng (`data/frozen/`)",
+        range(len(samples)),
+        format_func=lambda i: labels[i],
+    )
+    sample = samples[selected_idx]
+
+    default_user_prompt = format_user_prompt(sample, prompt_cfg)
+    system_prompt = str(prompt_cfg.get("system", ""))
+    user_prompt = st.text_area(
+        "Prompt gửi vào mô hình (có thể chỉnh sửa)",
+        value=default_user_prompt,
+        height=170,
+        key=f"prompt_{task_key}_{sample.get('sample_id')}",
+    )
+
+    ref_text = (
+        sample.get("reference_summary") if task_key == "sum" else sample.get("ground_truth_num")
+    )
+    if ref_text:
+        with st.expander("Xem đáp án / tóm tắt tham chiếu"):
+            st.write(ref_text)
 
     run_clicked = st.button("Chạy so sánh song song", type="primary", use_container_width=True)
 
     col_left, col_right = st.columns(2, gap="large")
     with col_left:
-        st.subheader("Cột trái: Qwen3-8B Gốc (Baseline)")
+        st.subheader("Qwen3-8B Gốc (Baseline)")
         base_text_box = st.empty()
         base_metrics_box = st.empty()
     with col_right:
-        st.subheader("Cột phải: Speculative Decoding tối ưu")
+        st.subheader("Speculative Decoding tối ưu")
         opt_text_box = st.empty()
         opt_metrics_box = st.empty()
 
     if run_clicked:
-        if not prompt.strip():
+        if not user_prompt.strip():
             st.warning("Vui lòng nhập nội dung prompt trước khi chạy.")
             return
+        max_toks = max_tokens_override or int(
+            prompt_cfg.get("recommended_max_tokens", cfg["default_max_tokens"])
+        )
+        base_payload = build_chat_payload(
+            model_name=base_model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            max_tokens=max_toks,
+            enable_thinking=False,
+        )
+        opt_payload = build_chat_payload(
+            model_name=opt_model,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            max_tokens=max_toks,
+            enable_thinking=False,
+        )
         asyncio.run(
             _run_comparison(
                 base_url=base_url,
                 opt_url=opt_url,
-                base_model=base_model,
-                opt_model=opt_model,
-                prompt=prompt,
-                temperature=temperature,
-                max_tokens=max_tokens,
+                base_payload=base_payload,
+                opt_payload=opt_payload,
                 base_text_box=base_text_box,
                 opt_text_box=opt_text_box,
                 base_metrics_box=base_metrics_box,
@@ -342,66 +318,64 @@ def _render_tab_streaming(
 
 
 def _render_tab_dashboard() -> None:
-    """Dựng Tab 2: Bảng tổng hợp biểu đồ và số liệu nghiên cứu."""
-    st.subheader("Biểu đồ tổng hợp từ kết quả thực nghiệm (`results/figures/`)")
-    png_files = sorted(FIGURES_DIR.glob("*.png")) if FIGURES_DIR.exists() else []
+    st.subheader("Biểu đồ thực nghiệm (`analysis/system_plots/` & `results/figures/`)")
+    png_files = collect_plot_files()
 
     if png_files:
         for idx in range(0, len(png_files), 2):
             cols = st.columns(2, gap="medium")
             for col_idx, img_path in enumerate(png_files[idx : idx + 2]):
                 with cols[col_idx]:
-                    st.image(str(img_path), caption=img_path.stem, use_container_width=True)
+                    rel = img_path.relative_to(REPO_ROOT).as_posix()
+                    st.image(str(img_path), caption=f"{img_path.stem} ({rel})", use_container_width=True)
     else:
         st.info(
-            "Chưa có file biểu đồ `.png` trong `results/figures/` (đang chờ Sơn xuất từ kết quả "
-            "chạy A100 ở Tuần 2–4). Dưới đây là 3 nhóm biểu đồ sẽ tự động hiển thị tại tab này:"
+            "Chưa có file biểu đồ `.png` trong `analysis/system_plots/` hoặc `results/figures/`. "
+            "Khi Sơn đẩy biểu đồ Bước 1–3 lên repo, tab này sẽ tự động hiển thị."
         )
         c1, c2, c3 = st.columns(3)
         c1.markdown(
-            "**1. So sánh 4 thế hệ Drafter**\n\n"
-            "Tốc độ (`tokens/s`), TPOT và độ dài chấp nhận trung bình `τ` trên XL-Sum & Global-MGSM."
+            "**1. Bước 1 — So sánh 4 Drafter**\n\n"
+            "TPOT, Throughput, Actual Speedup ở B=1, B=8 và so sánh `τ`/`α` giữa Greedy & Sampling."
         )
         c2.markdown(
-            "**2. Phân tích nút cổ chai GPU (`nsys`)**\n\n"
-            "Phân rã thời gian Draft / Verify / CPU overhead, điểm gãy Batch Size và Context 1K–16K."
+            "**2. Bước 2 — Tối ưu hệ thống & `nsys`**\n\n"
+            "Điểm gãy Batch Size, `K` cố định vs. Adaptive, CUDA Graph, Context 1K–16K và phân rã GPU."
         )
         c3.markdown(
-            "**3. Đường biên Pareto Tốc độ – Chất lượng**\n\n"
-            "Đối chiếu BF16, W4A16 và W8A8 giữa hệ số tăng tốc với Pass@1 / ROUGE / Gemini Judge."
+            "**3. Bước 3 — Đường biên Pareto**\n\n"
+            "Đánh đổi tốc độ và chất lượng tiếng Việt (Pass@1, ROUGE, Gemini Judge) giữa BF16/W4A16/W8A8."
         )
 
     st.divider()
-    st.subheader("Bảng số liệu tổng hợp (`results/system_summary.csv` & `results/eval/*.csv`)")
+    st.subheader("Bảng số liệu tổng hợp (`results/` & `analysis/system_plots/`)")
+    csv_files = collect_csv_files()
 
-    csv_candidates: list[Path] = []
-    if SYSTEM_SUMMARY_CSV.exists():
-        csv_candidates.append(SYSTEM_SUMMARY_CSV)
-    if EVAL_DIR.exists():
-        csv_candidates.extend(sorted(EVAL_DIR.glob("*.csv")))
-
-    if csv_candidates:
-        for csv_path in csv_candidates:
-            st.markdown(f"**{csv_path.name}**")
-            df = pd.read_csv(csv_path)
-            st.dataframe(df, use_container_width=True)
+    if csv_files:
+        for csv_path in csv_files:
+            rel = csv_path.relative_to(REPO_ROOT).as_posix()
+            st.markdown(f"**`{rel}`**")
+            try:
+                df = pd.read_csv(csv_path)
+                st.dataframe(df, use_container_width=True)
+            except Exception as exc:
+                st.warning(f"Không đọc được `{rel}`: {exc}")
     else:
         st.caption(
-            "Chưa có file CSV tổng hợp — bảng số liệu sẽ tự động xuất hiện ngay khi "
-            "`results/system_summary.csv` hoặc `results/eval/*.csv` được cập nhật."
+            "Chưa có file CSV tổng hợp — bảng số liệu sẽ tự hiển thị khi nhóm cập nhật "
+            "`results/system_summary.csv` hoặc `results/eval/*.csv`."
         )
 
 
 def main() -> None:
-    """Khởi tạo giao diện chính của ứng dụng Streamlit."""
     st.set_page_config(
         page_title="Speculative Decoding Tiếng Việt — Qwen3-8B & vLLM",
         layout="wide",
     )
     st.title("Speculative Decoding tiếng Việt trên Qwen3-8B & vLLM")
     st.caption(
-        "So sánh trực tiếp tốc độ sinh văn bản thời gian thực và tổng hợp kết quả thực nghiệm "
-        "(Small06B, EAGLE-3, DFlash, DSpark × BF16/W4A16/W8A8)."
+        "So sánh trực tiếp tốc độ sinh chữ thời gian thực (tắt thinking mặc định cho Qwen3-8B) "
+        "và tổng hợp kết quả thực nghiệm."
     )
 
     with st.sidebar:
@@ -411,22 +385,33 @@ def main() -> None:
         base_model = st.text_input("Model ID Baseline", value="Qwen/Qwen3-8B")
         opt_model = st.text_input("Model ID Optimized", value="Qwen/Qwen3-8B")
         temperature = st.slider("Temperature", min_value=0.0, max_value=1.0, value=0.0, step=0.1)
-        max_tokens = st.number_input("Max tokens", min_value=64, max_value=2048, value=384, step=64)
+        use_custom_max = st.checkbox("Tùy chỉnh max_tokens", value=False)
+        max_tokens_override = (
+            int(st.number_input("Max tokens", min_value=64, max_value=2048, value=384, step=64))
+            if use_custom_max
+            else None
+        )
 
         if st.button("Kiểm tra kết nối 2 server", use_container_width=True):
             ok_b, msg_b = _check_health(base_url)
             ok_o, msg_o = _check_health(opt_url)
-            st.write(f"Baseline: {'✅' if ok_b else '❌'} {msg_b}")
-            st.write(f"Optimized: {'✅' if ok_o else '❌'} {msg_o}")
+            st.write(f"Baseline: {'OK' if ok_b else 'ERR'} — {msg_b}")
+            st.write(f"Optimized: {'OK' if ok_o else 'ERR'} — {msg_o}")
 
         st.divider()
-        st.caption(
-            "Mẹo test không cần GPU: chạy `python demo_app/mock_server.py` ở terminal riêng."
-        )
+        st.caption("Mặc định truyền `enable_thinking: False` cho cả 2 server vLLM.")
+        st.caption("Chạy local không cần GPU: `python demo_app/mock_server.py`")
 
     tab1, tab2 = st.tabs(["So sánh trực tiếp song song", "Bảng tổng hợp kết quả nghiên cứu"])
     with tab1:
-        _render_tab_streaming(base_url, opt_url, base_model, opt_model, temperature, int(max_tokens))
+        _render_tab_streaming(
+            base_url=base_url,
+            opt_url=opt_url,
+            base_model=base_model,
+            opt_model=opt_model,
+            temperature=temperature,
+            max_tokens_override=max_tokens_override,
+        )
     with tab2:
         _render_tab_dashboard()
 
