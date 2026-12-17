@@ -2,8 +2,42 @@
 \label{sec:experiments}
 
 \subsection{Step 1: Comparison of Four Drafter Generations on Vietnamese}
-% Sơn viết phần tốc độ/throughput + Hoàng viết phần phân tích tokenizer & acceptance tiếng Việt.
+% Sơn viết phần tốc độ/throughput.
 % Nhớ nhúng biểu đồ .pdf từ thư mục results/figures/ vào đây.
+
+\paragraph{Vietnamese tokenizer fertility.}
+We use the Qwen3-8B tokenizer on the full articles of 300 XL-Sum examples
+\citep{hasan2021xlsum} and the full questions of 250 Global-MGSM examples
+\citep{shi2022mgsm}. Using character offsets, we count tokens overlapping each
+lexical unit and distinguish text syllables from numeric spans and mathematical
+expressions. Fertility is the total number of token overlaps divided by the
+number of units in each category.
+On XL-Sum, text syllables average 1.15 tokens per unit and numeric or mathematical
+units average 3.17. The corresponding means on Global-MGSM are 1.18 and 2.02.
+The split into multiple subword tokens occurs in 13.34\% of text syllables and
+82.30\% of numeric or mathematical units on XL-Sum, and in 16.01\% and 60.47\%,
+respectively, on Global-MGSM.
+
+\paragraph{Acceptance analysis.}
+For each drafter, we analyze request-level mean acceptance length $\tau$ in the
+full batch-size-1, temperature-0 runs ($n=300$ on XL-Sum; $n=250$ on
+Global-MGSM). On Vietnamese summarization, $\tau$ correlates strongly and
+positively with source copying: Spearman $\rho$ for extractive density reaches
+0.749 (EAGLE-3), 0.688 (DFlash), 0.672 (DSpark), and 0.611 (Qwen3-0.6B), while
+bigram overlap reaches 0.732, 0.668, 0.681, and 0.615, respectively (all
+$p < 10^{-4}$). Moving from the lowest to highest extractive-density quartile
+raises mean $\tau$ from 1.67 to 2.16 on EAGLE-3 and from 1.73 to 2.17 on
+DSpark. Subword fragmentation in generated Vietnamese words shows a modest
+positive correlation with $\tau$ ($\rho \in [0.189, 0.238]$, $p \le 0.0011$),
+because once a multi-subword syllable begins, its trailing diacritic piece is
+highly predictable, whereas longer source articles slightly reduce $\tau$
+($\rho \in [-0.230, -0.178]$). On Global-MGSM, $\tau$ increases with output
+token length for the three hidden-state/block drafters ($\rho = 0.512$ for
+DFlash, $0.479$ for DSpark, $0.467$ for EAGLE-3; $p < 10^{-4}$) as longer
+step-by-step derivations contain more templated Vietnamese reasoning phrases,
+while remaining flat for Qwen3-0.6B ($\rho = 0.072$, $p = 0.260$); numeric
+token ratio exhibits only a weak effect ($\rho = 0.198$ for Qwen3-0.6B and
+$|\rho| \le 0.073$ for the remaining drafters).
 
 \subsection{Step 2: Systems Optimization and GPU Bottleneck Profiling}
 % Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.
@@ -11,3 +45,6 @@
 
 \subsection{Step 3: Lossless Verification and Speed--Quality Pareto Frontier}
 % Tín điền kết quả Lossless & Pass@1/lỗi Toán + Hoàng điền ROUGE, Gemini Judge & đường biên Pareto.
+% Mốc chuẩn BF16 baseline (n=300 XL-Sum, B=1, T=0):
+% - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.
+% - Gemini Judge (gemini-3.5-flash-lite): faithfulness=4.8267, coverage=4.9467, naturalness=4.9900, overall=4.9211.

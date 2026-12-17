@@ -550,14 +550,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--raw-judge-out",
         type=Path,
-        default=DEFAULT_RAW_JUDGE_PATH,
-        help=f"Per-sample checkpoint JSONL path (default: {DEFAULT_RAW_JUDGE_PATH}).",
+        help="Per-sample checkpoint JSONL path (defaults to the matching run directory).",
     )
     parser.add_argument(
         "--summary-csv",
         type=Path,
-        default=DEFAULT_SUMMARY_CSV,
-        help=f"Aggregated summary CSV path (default: {DEFAULT_SUMMARY_CSV}).",
+        help="Aggregated summary CSV path (defaults to the matching run directory).",
     )
     parser.add_argument(
         "--model",
@@ -580,7 +578,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Run a 12-sample simulated dry-run from xlsum_vi_300.jsonl.",
+        help="Score sample candidates built from XL-Sum in a separate dry-run directory.",
     )
     parser.add_argument(
         "--dry-run-samples",
@@ -622,16 +620,27 @@ def main(argv: list[str] | None = None) -> int:
         if args.mock_api
         else GeminiLiveBackend(model=args.model)
     )
+
+    # Dry-run candidates share sample IDs with the real baseline. Keep their checkpoints
+    # separate so a dry-run cannot mark real benchmark candidates as already scored.
+    output_dir = DEFAULT_RAW_JUDGE_PATH.parent
+    if args.dry_run:
+        output_dir /= "dry_run"
+    if args.mock_api:
+        output_dir /= "mock"
+
     stats = run_judge(
         candidates=candidates,
         dataset_path=args.dataset,
-        raw_judge_path=args.raw_judge_out,
-        summary_csv_path=args.summary_csv,
+        raw_judge_path=args.raw_judge_out or output_dir / DEFAULT_RAW_JUDGE_PATH.name,
+        summary_csv_path=args.summary_csv or output_dir / DEFAULT_SUMMARY_CSV.name,
         backend=backend,
         model=args.model,
         max_rpm=args.max_rpm,
         max_requests=args.max_requests,
     )
+    stats["dry_run"] = args.dry_run
+    stats["mock_api"] = args.mock_api
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     if args.log_out is not None:
         args.log_out.parent.mkdir(parents=True, exist_ok=True)

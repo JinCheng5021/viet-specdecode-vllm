@@ -6,6 +6,7 @@ from eval_nlp.exact_match.exact_match import (
     SequenceComparison,
     compare_token_sequences,
     evaluate_exact_match_pair,
+    evaluate_exact_match_pair_detailed,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "SequenceComparison",
     "compare_token_sequences",
     "evaluate_exact_match_pair",
+    "evaluate_exact_match_pair_detailed",
 ]

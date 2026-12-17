@@ -1,0 +1,19 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "max_rpm": 12,
+  "judged_now": 12,
+  "skipped_existing": 0,
+  "total_saved": 12,
+  "mean_prompt_tokens": 1183.83,
+  "mean_output_tokens": 36.0,
+  "mean_total_tokens": 1219.83,
+  "estimated_900_samples_total_tokens": 1097850,
+  "dry_run": true,
+  "mock_api": true,
+  "validated_checkpoint_records": 12,
+  "resume": {
+    "judged_now": 0,
+    "skipped_existing": 12,
+    "total_saved": 12
+  }
+}

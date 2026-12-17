@@ -1,0 +1,11 @@
+config_id,target_quant,drafter,n_samples,pass_at_1_pct,cjk_leakage_pct,repetition_loop_pct,truncation_pct,mean_completion_tokens
+bf16__base__k0__b1__ctxstd__cg__t0__pilot_math_think,bf16,base,50,96.0,0.0,2.0,4.0,694.96
+bf16__base__k0__b1__ctxstd__cg__t0__pilot_math_nothink,bf16,base,50,86.0,0.0,0.0,0.0,289.72
+bf16__small06b__k5__b1__ctxstd__cg__t0__pilot_math_think,bf16,small06b,50,92.0,0.0,0.0,4.0,691.22
+bf16__small06b__k5__b1__ctxstd__cg__t0__pilot_math_nothink,bf16,small06b,50,86.0,0.0,0.0,0.0,288.46
+bf16__eagle3__k5__b1__ctxstd__cg__t0__pilot_math_think,bf16,eagle3,50,92.0,0.0,0.0,4.0,691.22
+bf16__eagle3__k5__b1__ctxstd__cg__t0__pilot_math_nothink,bf16,eagle3,50,86.0,0.0,0.0,0.0,288.46
+bf16__dflash__k7__b1__ctxstd__cg__t0__pilot_math_think,bf16,dflash,50,92.0,0.0,0.0,4.0,691.22
+bf16__dflash__k7__b1__ctxstd__cg__t0__pilot_math_nothink,bf16,dflash,50,86.0,0.0,0.0,0.0,288.46
+bf16__dspark__k7__b1__ctxstd__cg__t0__pilot_math_think,bf16,dspark,50,92.0,0.0,0.0,4.0,691.22
+bf16__dspark__k7__b1__ctxstd__cg__t0__pilot_math_nothink,bf16,dspark,50,86.0,0.0,0.0,0.0,288.46
