@@ -10,10 +10,43 @@
 % - Thử nghiệm Pilot 50 câu vi_gsm8k để chốt bật/tắt chế độ Thinking.
 
 \subsection{Vietnamese Datasets and Prompting Protocol}
-% Tín điền phần này:
-% - Tóm tắt: csebuetnlp/xlsum (300 mẫu phân tầng, seed=42) + tập ghép dài 1K--16K.
-% - Giải toán: CohereLabs/global-mgsm (250 mẫu) + pilot hllj/vi_gsm8k (50 mẫu).
-% - Bộ prompt tiếng Việt chuẩn hóa và quy tắc chuẩn Unicode NFC.
+\label{subsec:datasets_prompting}
+
+To expose how speculative decoding behaves across contrasting generation entropy regimes in Vietnamese, we construct and freeze a reproducible benchmark suite spanning two core tasks---abstractive news summarization and multi-step mathematical reasoning---together with a disjoint thinking-mode pilot set and a synthetic long-context sweep (Table~\ref{tab:datasets}). All textual fields are ingested from canonical Parquet distributions, stripped of HTML/tokenization underscore artifacts, and normalized to Unicode NFC with Unix LF line endings to prevent byte-level BPE fragmentation mismatch.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Dataset} & \textbf{Task / Use} & \textbf{$N$} & \textbf{Bins (S/M/L)} & \textbf{Med. Tok.} \\
+\midrule
+\texttt{xlsum\_vi\_300} & Sum. (Full) & 300 & 101 / 100 / 99 & 642.0 \\
+\texttt{xlsum\_vi\_sweep64} & Sum. (Sweep) & 64 & 22 / 21 / 21 & 637.0 \\
+\texttt{global\_mgsm\_vi\_250} & Math (Full) & 250 & 85 / 82 / 83 & 74.5 \\
+\texttt{global\_mgsm\_vi\_sweep64} & Math (Sweep) & 64 & 22 / 21 / 21 & 73.5 \\
+\texttt{pilot\_vigsm8k\_50} & Pilot Think & 50 & 17 / 17 / 16 & 72.5 \\
+\texttt{longctx\_xlsum\_\{1k..16k\}} & Ctx Sweep & 24/24/24/16 & --- & 1K--16K \\
+\bottomrule
+\end{tabular}
+\caption{Frozen Vietnamese evaluation datasets and Qwen3-8B input token statistics (\texttt{short}/\texttt{medium}/\texttt{long} tertile bins, \texttt{seed=42}).}
+\label{tab:datasets}
+\end{table}
+
+\paragraph{Abstractive Summarization (\texttt{XL-Sum}).}
+From the Vietnamese test split of \texttt{csebuetnlp/xlsum} \citep{hasan2021xlsum}, we filter empty or artifact-bearing news articles and draw a length-stratified sample of $N{=}300$ articles (\texttt{xlsum\_vi\_300}) partitioned into tertiles by \texttt{Qwen/Qwen3-8B} input token length (\texttt{short}: 101, \texttt{medium}: 100, \texttt{long}: 99; min 129, median 642.0, mean 698.7, max 1,660 tokens, \texttt{seed=42}). Summarization induces substantial lexical copying and local syntactic continuity from the source article, providing a high-predictability regime for speculative drafters. To support multi-axis system sweeps in Step~2 without repeating expensive $B{=}1$ runs, we further extract a stratified 64-sample subset (\texttt{xlsum\_vi\_sweep64}, 22/21/21 bins, median 637.0 tokens) and enforce the strict invariant $\text{sample\_id}(\text{sweep64}) \subset \text{sample\_id}(\text{full})$ via an explicit \texttt{in\_sweep64} flag. For context-length scaling up to 16K tokens, out-of-sample \texttt{XL-Sum} articles disjoint from \texttt{xlsum\_vi\_300} are concatenated into four target buckets (\texttt{1k}: $[950, 1050]$, \texttt{4k}: $[3900, 4100]$, \texttt{8k}: $[7800, 8200]$, and \texttt{16k}: $[15600, 16200]$ Qwen3-8B prompt tokens) containing 24, 24, 24, and 16 prompts respectively.
+
+\paragraph{Mathematical Reasoning (\texttt{Global-MGSM}).}
+To contrast with summarization, we evaluate multi-step arithmetic reasoning on the full $N{=}250$ Vietnamese test split of \texttt{CohereLabs/global-mgsm} \citep{shi2022mgsm} (\texttt{global\_mgsm\_vi\_250}; 85/82/83 tertiles; question length min 30, median 74.5, mean 79.1, max 194 tokens), alongside its stratified 64-sample subset (\texttt{global\_mgsm\_vi\_sweep64}, 22/21/21 bins, median 73.5 tokens). All ground-truth numeric answers are canonicalized into plain decimal strings without locale thousands separators. Compared to news summarization, step-by-step mathematical derivations exhibit higher next-token entropy at intermediate operands and equations.
+
+\paragraph{Disjoint Pilot Set (\texttt{vi\_gsm8k}) and Deduplication.}
+Because \texttt{hllj/vi\_gsm8k} and \texttt{Global-MGSM} share translated GSM8K source problems under paraphrased Vietnamese phrasing, we apply a multi-stage deduplication filter against \texttt{global\_mgsm\_vi\_250} before sampling $N{=}50$ stratified pilot problems (\texttt{pilot\_vigsm8k\_50}; 17/17/16 bins; min 36, median 72.5, mean 81.2, max 145 tokens). Any candidate exceeding character 4-gram Jaccard $\ge 0.35$, word Jaccard $\ge 0.40$, exact normalized string match, or matching ground-truth answer plus numeric-signature or partial lexical overlap is excluded, yielding 0\% task leakage (maximum observed overlap: 0.2086 char 4-gram Jaccard and 0.3846 word Jaccard).
+
+\paragraph{Standardized Vietnamese Prompting Protocol.}
+Frozen JSONL files store only clean raw fields; system instructions and user templates are decoupled into versioned YAML specifications (\texttt{configs/prompts/*.yaml}) and assembled dynamically at inference time. We pass \texttt{chat\_template\_kwargs=\{"enable\_thinking": \dots\}} explicitly on every request and strictly disable vLLM's \texttt{--reasoning-parser} so all generated content---including any \texttt{<think>...</think>} traces---is preserved verbatim in \texttt{output\_text} and \texttt{output\_token\_ids}. For summarization (\texttt{summarization.yaml}), thinking is fixed to \texttt{false} (\texttt{max\_tokens=384}), instructing the model to produce a faithful 3--5 sentence Vietnamese paragraph without preambles or extrapolation. For mathematical reasoning, we define two aligned templates implementing Vietnamese Chain-of-Thought \citep{wei2022cot}: \texttt{math\_cot.yaml} (\texttt{enable\_thinking=false}, \texttt{max\_tokens=1024}) and \texttt{math\_thinking.yaml} (\texttt{enable\_thinking=true}, \texttt{max\_tokens=2048}). Both explicitly forbid mixing Chinese or English text and enforce a standardized final line (\texttt{Dap an cuoi cung: <number>}) for deterministic answer parsing.
+
+\paragraph{Thinking-Mode Pilot Protocol.}
+Before launching full 250-sample reasoning runs, we conduct a controlled 50-sample pilot on \texttt{pilot\_vigsm8k\_50} ($B{=}1$, greedy $T{=}0$) comparing \texttt{enable\_thinking=true} (\texttt{max\_tokens=2048}) against non-thinking Vietnamese CoT (\texttt{max\_tokens=1024}) across all five BF16 configurations. Enabling thinking boosts Pass@1 from 86.0\% to 96.0\% ($+10.0$ pp; 5 think-only wins, 0 regressions) on \texttt{bf16\_\_base} and from 86.0\% to 92.0\% ($+6.0$ pp; 3 think-only wins, 0 regressions) across all four speculative drafters, while keeping CJK leakage at 0.0\% and length truncation at 4.0\% (mean completion tokens rising from 289.7 to 695.0 on \texttt{base}). Crucially, thinking mode also increases mean acceptance length ($\tau$) for all three modern hidden-state and block-parallel drafters (\texttt{EAGLE-3}: $3.09 \to 3.18$, \texttt{DFlash}: $3.24 \to 3.42$, \texttt{DSpark}: $3.51 \to 3.88$), whereas \texttt{Small Draft 0.6B} shifts slightly from 4.49 to 4.21. Based on this empirical evidence, we lock \texttt{enable\_thinking=true} (\texttt{math\_thinking.yaml}, \texttt{max\_tokens=2048}) for all Step~1 and Step~2 mathematical reasoning experiments, and \texttt{enable\_thinking=false} (\texttt{summarization.yaml}, \texttt{max\_tokens=384}) for summarization.
 
 \subsection{Serving Benchmark Harness and Profiling}
 % Sơn & Thành điền phần này:
@@ -23,7 +56,12 @@
 % - Bóc tách timeline GPU bằng Nsight Systems (Draft / Verify / CPU overhead, DRAM BW%, GEMM/Attn).
 
 \subsection{Evaluation Metrics}
-% Tín & Hoàng điền phần này:
-% - Lossless check: Exact Match từng token & vị trí bắt đầu lệch (nếu có) ở T=0.
-% - Giải toán: Pass@1 / Exact Match đáp án cuối, tỷ lệ lỗi chữ Hán/Anh (CJK) và lặp vô hạn.
-% - Tóm tắt: ROUGE-1/2/L tách âm tiết tiếng Việt & LLM-as-a-Judge (gemini-3.5-flash-lite).
+\label{subsec:eval_metrics}
+
+\paragraph{Lossless Token-Level Exact Match (Part 3A).}
+While speculative decoding \citep{leviathan2023fast} is theoretically distribution-preserving, parallel target verification and quantized kernels on GPU can introduce floating-point non-determinism \citep{kwon2023vllm, li2025eagle3, chen2026dflash, cheng2026dspark}. At greedy decoding ($B{=}1, T{=}0$), we evaluate empirical lossless preservation via a dual-branch token comparator: whenever both the speculative run and target-only reference contain non-null \texttt{output\_token\_ids} returned directly by vLLM (\texttt{return\_token\_ids=True}), we compare exact integer token sequences (\texttt{vllm\_api} mode); otherwise, outputs are deterministically retokenized with the \texttt{Qwen/Qwen3-8B} tokenizer (\texttt{add\_special\_tokens=False}). Across all four BF16 drafters on the full 550-sample suite (300 summarization + 250 math) and on 64-sample quantized subsets (\texttt{in\_sweep64 == true} joined by \texttt{sample\_id}), we report sequence-level exact match percentage, token-level match percentage, and the mean and median first-divergence token index across non-identical sequences, supplemented by qualitative inspection of whether early divergences alter final answers.
+
+\paragraph{Mathematical Reasoning Accuracy and Failure Modes (Part 3B).}
+To evaluate Vietnamese mathematical reasoning without penalizing valid locale formatting, we first strip both closed \texttt{<think>...</think>} blocks and truncated unclosed \texttt{<think>} prefixes, then extract the predicted number using a five-tier priority parser: (1)~the canonical Vietnamese answer prefix, (2)~GSM8K \texttt{####} markers, (3)~\LaTeX{} \texttt{\textbackslash boxed\{...\}}, (4)~secondary Vietnamese answer prefixes, and (5)~the trailing numeric token. When an equation appears on the answer line (e.g., $5 + 3 = 8$), the right-hand side after the final equality sign is prioritized. Extracted strings are normalized across both Vietnamese (\texttt{1.200.000}, \texttt{12,5}) and international (\texttt{1,200,000}, \texttt{12.5}) conventions and compared via exact \texttt{Decimal} equality for Pass@1. Over the full unstripped \texttt{output\_text}, we additionally track three failure modes: CJK ideograph leakage matching \texttt{[\textbackslash u4e00-\textbackslash u9fff]}, consecutive repetition loops where any contiguous span of $\ge 8$ word/punctuation tokens repeats $\ge 3$ consecutive times, and context truncation (\texttt{finish\_reason == "length"}), alongside mean completion tokens.
+
+% TODO(Hoang): Add Vietnamese syllable-normalized ROUGE-1/2/L and Gemini Judge (gemini-3.5-flash-lite) rubric.

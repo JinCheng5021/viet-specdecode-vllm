@@ -18,6 +18,7 @@ from eval_nlp.math_eval import (
     MATH_SUMMARY_COLUMNS,
     evaluate_math_run,
     extract_final_answer,
+    extract_final_answer_with_method,
     has_cjk,
     has_rep_loop,
     is_truncated,
@@ -301,4 +302,39 @@ def test_parse_config_id_validation():
 
     with pytest.raises(ValueError, match="expected 8"):
         parse_config_id("invalid__config")
+
+
+@pytest.mark.parametrize(
+    ("output_text", "expected"),
+    [
+        ("Đáp án cuối cùng: 5 + 3 = 8", "8"),
+        ("Đáp án cuối cùng: x = 42", "42"),
+        ("Đáp án cuối cùng: 100 / 4 = 25 đồng", "25"),
+        ("Đáp án cuối cùng: 5 + 3 = không rõ", "5"),
+    ],
+)
+def test_extract_final_answer_equation_in_answer_line(output_text: str, expected: str):
+    assert extract_final_answer(output_text) == expected
+
+
+@pytest.mark.parametrize(
+    ("output_text", "expected_val", "expected_method"),
+    [
+        ("Đáp án cuối cùng: 42", "42", "primary_prefix"),
+        ("Suy ra\n#### 15", "15", "hash_prefix"),
+        ("Vậy kết quả là \\boxed{7.5}.", "7.5", "boxed"),
+        ("Kết quả: 120", "120", "secondary_prefix"),
+        ("Tổng cộng có 9 quả cam.", "9", "last_number"),
+        ("Không có con số nào.", None, "none"),
+        ("<think>Chỉ có nháp 99 chưa đóng", None, "none"),
+    ],
+)
+def test_extract_final_answer_with_method_all_tiers(
+    output_text: str,
+    expected_val: str | None,
+    expected_method: str,
+):
+    val, method = extract_final_answer_with_method(output_text)
+    assert val == expected_val
+    assert method == expected_method
 

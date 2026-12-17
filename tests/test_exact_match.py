@@ -19,6 +19,7 @@ from eval_nlp.exact_match import (
     EXACT_MATCH_COLUMNS,
     compare_token_sequences,
     evaluate_exact_match_pair,
+    evaluate_exact_match_pair_detailed,
 )
 from eval_nlp.exact_match.exact_match import main as exact_match_main
 
@@ -473,3 +474,116 @@ def test_real_cached_qwen3_tokenizer_retokenization(tmp_path: Path):
     assert summary["seq_exact_match_pct"] == pytest.approx(100.0)
     assert summary["token_match_pct"] == pytest.approx(100.0)
     assert summary["mean_first_div_pos"] is None
+
+
+def test_evaluate_exact_match_pair_detailed_reports_divergences_and_answer_changed(tmp_path: Path):
+    # Exact match pair yields empty divergence list
+    sum_spec_cid = "bf16__dspark__k7__b1__ctxstd__cg__t0__sum"
+    sum_ref_cid = "bf16__base__k0__b1__ctxstd__cg__t0__sum"
+    sum_spec_path = tmp_path / f"{sum_spec_cid}.jsonl.gz"
+    sum_ref_path = tmp_path / f"{sum_ref_cid}.jsonl.gz"
+    _write_jsonl_gz(
+        sum_ref_path,
+        [
+            {
+                "sample_id": "xlsum_0001",
+                "repeat_idx": 0,
+                "config_id": sum_ref_cid,
+                "output_text": "Bản tóm tắt chuẩn xác.",
+                "output_token_ids": [1, 2, 3],
+            }
+        ],
+    )
+    _write_jsonl_gz(
+        sum_spec_path,
+        [
+            {
+                "sample_id": "xlsum_0001",
+                "repeat_idx": 0,
+                "config_id": sum_spec_cid,
+                "output_text": "Bản tóm tắt chuẩn xác.",
+                "output_token_ids": [1, 2, 3],
+            }
+        ],
+    )
+    sum_summary, sum_divs = evaluate_exact_match_pair_detailed(sum_spec_path, sum_ref_path)
+    assert sum_summary["seq_exact_match_pct"] == pytest.approx(100.0)
+    assert sum_divs == []
+
+    # Math pair with 2 divergent samples: 1 answer-preserving, 1 answer-changing
+    math_spec_cid = "bf16__eagle3__k5__b1__ctxstd__cg__t0__math"
+    math_ref_cid = "bf16__base__k0__b1__ctxstd__cg__t0__math"
+    math_spec_path = tmp_path / f"{math_spec_cid}.jsonl.gz"
+    math_ref_path = tmp_path / f"{math_ref_cid}.jsonl.gz"
+    div_out = tmp_path / "divergent.jsonl"
+    out_csv = tmp_path / "exact_match_summary.csv"
+
+    _write_jsonl_gz(
+        math_ref_path,
+        [
+            {
+                "sample_id": "mgsm_0001",
+                "repeat_idx": 0,
+                "config_id": math_ref_cid,
+                "output_text": "Ta có 2 + 2 = 4.\nĐáp án cuối cùng: 4",
+                "output_token_ids": [10, 20, 30, 40],
+            },
+            {
+                "sample_id": "mgsm_0002",
+                "repeat_idx": 0,
+                "config_id": math_ref_cid,
+                "output_text": "Ta có 5 * 3 = 15.\nĐáp án cuối cùng: 15",
+                "output_token_ids": [11, 22, 33, 44],
+            },
+        ],
+    )
+    _write_jsonl_gz(
+        math_spec_path,
+        [
+            # Word choice difference only -> answer_changed=False
+            {
+                "sample_id": "mgsm_0001",
+                "repeat_idx": 0,
+                "config_id": math_spec_cid,
+                "output_text": "Tính được 2 + 2 = 4.\nĐáp án cuối cùng: 4",
+                "output_token_ids": [10, 99, 30, 40],
+            },
+            # Final number changed -> answer_changed=True
+            {
+                "sample_id": "mgsm_0002",
+                "repeat_idx": 0,
+                "config_id": math_spec_cid,
+                "output_text": "Ta có 5 * 3 = 16.\nĐáp án cuối cùng: 16",
+                "output_token_ids": [11, 22, 99, 44],
+            },
+        ],
+    )
+
+    rc = exact_match_main(
+        [
+            "--pair",
+            str(math_spec_path),
+            str(math_ref_path),
+            "--summary-out",
+            str(out_csv),
+            "--divergent-out",
+            str(div_out),
+        ]
+    )
+    assert rc == 0
+    assert b"\r\n" not in div_out.read_bytes()
+    div_rows = [json.loads(line) for line in div_out.read_text(encoding="utf-8").splitlines()]
+    assert len(div_rows) == 2
+
+    by_sid = {r["sample_id"]: r for r in div_rows}
+    assert by_sid["mgsm_0001"]["first_div_pos"] == 1
+    assert by_sid["mgsm_0001"]["spec_div_token_id"] == 99
+    assert by_sid["mgsm_0001"]["ref_div_token_id"] == 20
+    assert by_sid["mgsm_0001"]["spec_pred_num"] == "4"
+    assert by_sid["mgsm_0001"]["ref_pred_num"] == "4"
+    assert by_sid["mgsm_0001"]["answer_changed"] is False
+
+    assert by_sid["mgsm_0002"]["first_div_pos"] == 2
+    assert by_sid["mgsm_0002"]["spec_pred_num"] == "16"
+    assert by_sid["mgsm_0002"]["ref_pred_num"] == "15"
+    assert by_sid["mgsm_0002"]["answer_changed"] is True
