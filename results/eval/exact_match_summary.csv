@@ -1,0 +1,9 @@
+spec_config_id,ref_config_id,task,target_quant,drafter,n_samples,token_id_source,seq_exact_match_pct,token_match_pct,mean_first_div_pos,median_first_div_pos
+bf16__small06b__k5__b1__ctxstd__cg__t0__sum,bf16__base__k0__b1__ctxstd__cg__t0__sum,sum,bf16,small06b,300,vllm_api,48.6667,77.222,84.987,86.0
+bf16__eagle3__k5__b1__ctxstd__cg__t0__sum,bf16__base__k0__b1__ctxstd__cg__t0__sum,sum,bf16,eagle3,300,vllm_api,48.6667,77.222,84.987,86.0
+bf16__dflash__k7__b1__ctxstd__cg__t0__sum,bf16__base__k0__b1__ctxstd__cg__t0__sum,sum,bf16,dflash,300,vllm_api,48.6667,77.222,84.987,86.0
+bf16__dspark__k7__b1__ctxstd__cg__t0__sum,bf16__base__k0__b1__ctxstd__cg__t0__sum,sum,bf16,dspark,300,vllm_api,48.6667,77.222,84.987,86.0
+bf16__small06b__k5__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,small06b,250,vllm_api,14.0,31.1229,189.0372,148
+bf16__eagle3__k5__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,eagle3,250,vllm_api,14.0,31.1229,189.0372,148
+bf16__dflash__k7__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,dflash,250,vllm_api,14.0,31.1229,189.0372,148
+bf16__dspark__k7__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,dspark,250,vllm_api,14.0,31.1229,189.0372,148

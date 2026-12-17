@@ -322,6 +322,8 @@ def evaluate_exact_match_pair_detailed(
                     "spec_pred_num": spec_pred_num,
                     "ref_pred_num": ref_pred_num,
                     "answer_changed": answer_changed,
+                    "spec_is_truncated": spec_row.get("finish_reason") == "length",
+                    "ref_is_truncated": ref_row.get("finish_reason") == "length",
                 }
             )
         total_matched += comp.matched_tokens

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from eval_nlp.exact_match.exact_match import (
+    evaluate_exact_match_pair,
     evaluate_exact_match_pair_detailed,
 )
 from eval_nlp.exact_match.exact_match import (
@@ -371,16 +372,21 @@ def run_step1_exact_match(
         "",
         "## 1. Tổng hợp 8 cặp so khớp vs. `bf16__base`",
         "",
-        "| Task | Drafter | N | Source | Seq Exact Match (%) | Token Match (%) | Mean 1st Div Pos | Median 1st Div Pos | Divergent Samples | Answer-Changing Divs |",
+        "| Task | Drafter | N | Source | Seq Exact Match (%) | Token Match (%) | Mean 1st Div Pos | Median 1st Div Pos | Divergent Samples | Answer-Changing Divs (Non-Trunc / Trunc) |",
         "| :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for summary, divs in divergences_by_pair:
-        ans_changed_cnt = (
-            sum(1 for d in divs if d.get("answer_changed") is True)
-            if summary["task"] == "math"
-            else None
-        )
-        ans_changed_str = str(ans_changed_cnt) if ans_changed_cnt is not None else "N/A"
+        if summary["task"] == "math":
+            ans_changed = [d for d in divs if d.get("answer_changed") is True]
+            non_trunc_changed = sum(
+                1
+                for d in ans_changed
+                if not d.get("spec_is_truncated") and not d.get("ref_is_truncated")
+            )
+            trunc_changed = len(ans_changed) - non_trunc_changed
+            ans_changed_str = f"{len(ans_changed)} ({non_trunc_changed} / {trunc_changed})"
+        else:
+            ans_changed_str = "N/A"
         lines.append(
             f"| `{summary['task']}` | `{summary['drafter']}` | {summary['n_samples']} | "
             f"`{summary['token_id_source']}` | {summary['seq_exact_match_pct']:.2f} | "
@@ -388,7 +394,34 @@ def run_step1_exact_match(
             f"{_fmt_opt(summary['median_first_div_pos'], '.2f')} | {len(divs)} | {ans_changed_str} |"
         )
 
-    lines.extend(["", "## 2. Kiểm tra định tính các mẫu lệch tiêu biểu", ""])
+    # Inter-drafter token identity check (all other drafters vs small06b)
+    inter_rows: list[dict[str, Any]] = []
+    for task in tasks:
+        ref_drafter_path = discovered.get(("small06b", task))
+        if ref_drafter_path is None:
+            continue
+        for drafter in ("eagle3", "dflash", "dspark"):
+            spec_drafter_path = discovered.get((drafter, task))
+            if spec_drafter_path is not None:
+                inter_rows.append(evaluate_exact_match_pair(spec_drafter_path, ref_drafter_path))
+    if inter_rows:
+        lines.extend(
+            [
+                "",
+                "## 2. Đối chiếu liên Drafter (`eagle3` / `dflash` / `dspark` vs. `small06b`)",
+                "",
+                "| Task | Drafter vs. `small06b` | N | Source | Seq Exact Match (%) | Token Match (%) |",
+                "| :--- | :--- | :---: | :--- | :---: | :---: |",
+            ]
+        )
+        for ir in inter_rows:
+            lines.append(
+                f"| `{ir['task']}` | `{ir['drafter']}` | {ir['n_samples']} | "
+                f"`{ir['token_id_source']}` | {ir['seq_exact_match_pct']:.2f} | "
+                f"{ir['token_match_pct']:.2f} |"
+            )
+
+    lines.extend(["", "## 3. Kiểm tra định tính các mẫu lệch tiêu biểu", ""])
     any_div = False
     for summary, divs in divergences_by_pair:
         if not divs:
@@ -494,15 +527,19 @@ def run_step1_math_eval(
         )
 
     audit_drafter = "base" if "base" in per_sample_by_drafter else selected_paths[0][0]
-    wrong_samples = [
-        rec for rec in per_sample_by_drafter[audit_drafter] if not rec["is_correct"]
-    ]
+    wrong_samples = sorted(
+        (rec for rec in per_sample_by_drafter[audit_drafter] if not rec["is_correct"]),
+        key=lambda rec: (bool(rec["is_truncated"]), str(rec["sample_id"])),
+    )
+    n_trunc_wrong = sum(1 for rec in wrong_samples if rec["is_truncated"])
+    n_nontrunc_wrong = len(wrong_samples) - n_trunc_wrong
     lines.extend(
         [
             "",
             (
                 f"## 2. Rà soát thủ công mẫu bị chấm sai (`bf16__{audit_drafter}`, "
-                f"tổng {len(wrong_samples)} mẫu sai, hiển thị tối đa {max_audit_examples})"
+                f"tổng {len(wrong_samples)} mẫu sai, hiển thị tối đa {max_audit_examples}) "
+                f"— `non-trunc={n_nontrunc_wrong}`, `trunc={n_trunc_wrong}`"
             ),
             "",
         ]
