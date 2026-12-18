@@ -21,3 +21,17 @@ Within summarization, Vietnamese syllables split into multiple subwords exhibit
 a positive rather than negative association with $\tau$ ($\rho \approx 0.19\text{--}0.24$),
 indicating that once the leading subword of a diacritic syllable is selected,
 drafters accurately anticipate its deterministic continuation.
+
+\paragraph{ROUGE vs.\ LLM-as-a-Judge and BF16 preservation.}
+On the BF16 Gold Baseline ($n{=}300$), syllable-level ROUGE F1 scores appear
+modest (ROUGE-1 21.29, ROUGE-2 8.86, ROUGE-L 13.85) because \texttt{XL-Sum}
+references average only 31.3 syllables (single-sentence leads) whereas our
+3--5 sentence summaries average 127.4 syllables ($4.1\times$ longer), penalizing
+precision. Yet \texttt{gemini-3.5-flash-lite} rates the same outputs highly
+(faithfulness 4.83, coverage 4.95, naturalness 4.99; overall 4.92/5, 0\%
+truncation), confirming that ROUGE alone understates zero-shot summary quality
+under length mismatch. Moreover, although BF16 GEMM vs.\ GEMV tie-breaking
+causes 154/300 speculative summaries to diverge from target-only decoding around
+token 85 (while all four drafters remain 100\% token-identical to each other),
+semantic lexical overlap is preserved within noise: \texttt{bf16\_\_dspark}
+achieves ROUGE-1/2/L of 21.25 / 8.80 / 13.86 ($|\Delta| \le 0.06$ vs.\ baseline).

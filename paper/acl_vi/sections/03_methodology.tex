@@ -7,18 +7,24 @@
 % - Sơn & Thành: Hệ thống đo đạc hiệu năng và Profiling GPU
 % - Tín & Hoàng: Các chỉ số đánh giá chất lượng và bảo toàn
 
-\paragraph{Chất lượng tóm tắt.}
-Chúng tôi chuẩn hóa bản tóm tắt cần chấm và bản tham chiếu về Unicode NFC,
-chuyển thành chữ thường, thay dấu câu Unicode bằng khoảng trắng rồi tách theo
-khoảng trắng để thu được các âm tiết tiếng Việt. Chúng tôi báo cáo điểm F1
-trung bình trên các mẫu cho ROUGE-1, ROUGE-2 và ROUGE-L theo thang 0--100,
-cùng tỷ lệ đầu ra bị cắt cụt và số token sinh trung bình.
-
-Gemini (\texttt{gemini-3.5-flash-lite}, nhiệt độ 0) nhận bài báo gốc, bản tóm tắt
-tham chiếu và bản cần chấm. Mô hình trả về JSON với ba điểm nguyên từ 1 đến 5
-cho độ trung thực, độ bao phủ ý chính và độ tự nhiên của tiếng Việt, kèm nhận xét
-ngắn. Điểm tổng hợp của mỗi cấu hình là trung bình của ba điểm trung bình theo
-tiêu chí. Chúng tôi chấm 300 bài XL-Sum cho mỗi cấu hình ở kích thước lô 1 và
-nhiệt độ 0, gồm mốc BF16 chỉ dùng mô hình đích và hai cấu hình đã chọn drafter
-cho W4A16 và W8A8. Cấu hình BF16 có drafter chỉ kế thừa điểm của mốc tham chiếu
-khi đã xác nhận hai đầu ra khớp từng token.
+\paragraph{Chất lượng tóm tắt (Phần 3B).}
+Để đánh giá chất lượng tóm tắt tiếng Việt mà không phụ thuộc thư viện tách từ
+ngoài, chúng tôi tính điểm F1 ROUGE-1, ROUGE-2 và ROUGE-L theo thang 0--100
+\citep{lin2004rouge} bằng quy trình tất định: chuẩn hóa cả bản sinh và bản tham
+chiếu trên \texttt{xlsum\_vi\_300} về Unicode NFC, chuyển chữ thường, thay dấu
+câu Unicode bằng khoảng trắng rồi tách theo khoảng trắng thành chuỗi âm tiết
+tiếng Việt, đồng thời ghi nhận tỷ lệ cắt cụt và số token sinh trung bình. Do
+bản tham chiếu của \texttt{XL-Sum} chỉ dài trung bình 31,3 âm tiết (một câu dẫn
+ngắn của BBC) trong khi prompt chuẩn yêu cầu tóm tắt 3--5 câu, chỉ số ROUGE F1
+đơn thuần sẽ phạt các bản tóm tắt đầy đủ ý nhưng dài hơn. Vì vậy, chúng tôi kết
+hợp ROUGE với giao thức LLM-as-a-Judge \citep{zheng2023judge} dùng mô hình
+\texttt{gemini-3.5-flash-lite} ở \texttt{temperature=0.0} và Structured Outputs
+(JSON Schema). Dựa trên bài báo gốc, bản tham chiếu và bản cần chấm, giám khảo
+chấm điểm nguyên từ 1 đến 5 cho ba tiêu chí \emph{độ trung thực}, \emph{độ bao
+phủ ý chính} và \emph{độ tự nhiên tiếng Việt} (kèm rubric chống thiên vị độ
+dài) cùng nhận xét ngắn ($\le 25$ từ tiếng Việt), lấy trung bình cộng làm điểm
+tổng hợp. Pipeline giới hạn tốc độ $\le 12$ RPM kèm exponential backoff và lưu
+checkpoint theo từng mẫu (\texttt{judge\_uid}) trên trọn bộ 300 bài
+\texttt{xlsum\_vi\_300} ($B{=}1, T{=}0$) cho mốc chuẩn BF16 không drafter và hai
+cấu hình W4A16, W8A8 đã chọn (cấu hình BF16 có drafter thừa hưởng điểm chất
+lượng từ mốc chuẩn sau khi kiểm chứng bảo toàn ở Phần 3A).
