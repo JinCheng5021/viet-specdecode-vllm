@@ -205,6 +205,66 @@ class TestManifest(unittest.TestCase):
             )
             self.assertEqual(failed_row["status"], "failed")
 
+    def test_turn2_enums_k7triton_math_en_step2_en_ctrl(self) -> None:
+        parsed_triton = parse_config_id_strict("bf16__dspark__k7triton__b8__ctxstd__cg__t0__sum")
+        self.assertEqual(parsed_triton["k_mode"], "k7triton")
+        self.assertEqual(parsed_triton["drafter"], "dspark")
+        self.assertEqual(parsed_triton["batch_size"], 8)
+
+        parsed_en = parse_config_id_strict("bf16__eagle3__k5__b1__ctxstd__cg__t0__math_en")
+        self.assertEqual(parsed_en["task"], "math_en")
+        self.assertEqual(parsed_en["drafter"], "eagle3")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cid_triton = "bf16__dspark__k7triton__b8__ctxstd__cg__t0__sum"
+            cid_en = "bf16__dspark__k7__b1__ctxstd__cg__t0__math_en"
+            _write_raw_gz(root / "results" / "raw" / f"{cid_triton}.jsonl.gz", cid_triton, 64)
+            _write_raw_gz(root / "results" / "raw" / f"{cid_en}.jsonl.gz", cid_en, 64)
+
+            row_triton = build_manifest_row(
+                config_id=cid_triton,
+                step="step2_batch_k",
+                dataset_scope="sweep64",
+                target_model_id="Qwen/Qwen3-8B",
+                draft_model_id="deepseek-ai/dspark_qwen3_8b_block7",
+                num_spec_tokens=7,
+                enable_thinking=False,
+                max_tokens=384,
+                ignore_eos=False,
+                per_req_metrics_enabled=True,
+                gpu_id=0,
+                cpu_mask="0-23",
+                vllm_version="0.34.0",
+                raw_path=f"results/raw/{cid_triton}.jsonl.gz",
+                repo_root=root,
+            )
+            row_en = build_manifest_row(
+                config_id=cid_en,
+                step="step2_en_ctrl",
+                dataset_scope="sweep64",
+                target_model_id="Qwen/Qwen3-8B",
+                draft_model_id="deepseek-ai/dspark_qwen3_8b_block7",
+                num_spec_tokens=7,
+                enable_thinking=True,
+                max_tokens=2048,
+                ignore_eos=False,
+                per_req_metrics_enabled=True,
+                gpu_id=0,
+                cpu_mask="0-23",
+                vllm_version="0.34.0",
+                raw_path=f"results/raw/{cid_en}.jsonl.gz",
+                repo_root=root,
+            )
+            self.assertEqual(row_triton["status"], "ok")
+            self.assertEqual(row_en["status"], "ok")
+
+            manifest_csv = root / "results" / "run_manifest.csv"
+            upsert_manifest_row(manifest_csv, row_triton)
+            upsert_manifest_row(manifest_csv, row_en)
+            ok, errs, _ = validate_manifest(manifest_csv, repo_root=root)
+            self.assertTrue(ok, msg=f"Expected Turn 2 enum validation PASS, got: {errs}")
+
 
 if __name__ == "__main__":
     unittest.main()

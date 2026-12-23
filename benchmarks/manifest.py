@@ -45,14 +45,25 @@ RUN_MANIFEST_COLUMNS: tuple[str, ...] = (
 
 VALID_TARGET_QUANTS = frozenset({"bf16", "w4a16", "w8a8"})
 VALID_DRAFTERS = frozenset({"base", "small06b", "eagle3", "dflash", "dspark"})
-VALID_K_MODES = frozenset({"k0", "k3", "k5", "k6", "k7", "adapt"})
+VALID_K_MODES = frozenset({"k0", "k3", "k5", "k6", "k7", "k7triton", "adapt"})
 VALID_BATCHES = frozenset({1, 2, 4, 8, 16, 32})
 VALID_CONTEXT_LENS = frozenset({"std", "1k", "4k", "8k", "16k"})
 VALID_CG = frozenset({"cg", "eager"})
 VALID_TEMPS = frozenset({"t0", "t06"})
-VALID_TASKS = frozenset({"sum", "math", "pilot_math_think", "pilot_math_nothink", "longctx", "prof"})
+VALID_TASKS = frozenset(
+    {"sum", "math", "math_en", "pilot_math_think", "pilot_math_nothink", "longctx", "prof"}
+)
 VALID_STEPS = frozenset(
-    {"pilot", "step1", "step2_batch_k", "step2_quant", "step2_cg", "step2_ctx", "prof"}
+    {
+        "pilot",
+        "step1",
+        "step2_batch_k",
+        "step2_quant",
+        "step2_cg",
+        "step2_ctx",
+        "step2_en_ctrl",
+        "prof",
+    }
 )
 VALID_SCOPES = frozenset({"full", "sweep64", "pilot50", "longctx", "prof_synth"})
 

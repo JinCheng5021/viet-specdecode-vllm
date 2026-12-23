@@ -38,6 +38,7 @@ PROMPT_BY_TASK: dict[str, Path] = {
     "sum": Path("configs/prompts/summarization.yaml"),
     "longctx": Path("configs/prompts/longctx_summarization.yaml"),
     "math": Path("configs/prompts/math_cot.yaml"),
+    "math_en": Path("configs/prompts/math_thinking_en.yaml"),
     "pilot_math_nothink": Path("configs/prompts/math_cot.yaml"),
     "pilot_math_think": Path("configs/prompts/math_thinking.yaml"),
 }
@@ -45,6 +46,7 @@ PROMPT_BY_TASK: dict[str, Path] = {
 DEFAULT_MAX_TOKENS_BY_TASK: dict[str, int] = {
     "sum": 384,
     "math": 1024,
+    "math_en": 2048,
     "pilot_math_nothink": 1024,
     "pilot_math_think": 2048,
     "longctx": 128,

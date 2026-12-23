@@ -35,12 +35,12 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | :--- | :--- | :--- |
 | `target_quant` | Độ chính xác Target `Qwen3-8B` | `bf16`, `w4a16`, `w8a8` |
 | `drafter` | Kiến trúc Drafter | `base` (Target-only), `small06b` (`Qwen3-0.6B`), `eagle3`, `dflash`, `dspark` |
-| `k_mode` | Chế độ Speculative Depth | `k0` (chỉ dùng cho `base`), `k3`, `k5`, `k6`, `k7`, `adapt` (DSpark Adaptive Verification) |
+| `k_mode` | Chế độ Speculative Depth | `k0` (chỉ dùng cho `base`), `k3`, `k5`, `k6`, `k7`, `k7triton` (DSpark Fixed-$K=7$ trên `--attention-backend TRITON_ATTN` để đối chiếu cặp với `adapt`), `adapt` (DSpark Adaptive Verification trên `TRITON_ATTN`) |
 | `b{batch}` | Mức đồng thời (Batch Size $B$) | `b1`, `b2`, `b4`, `b8`, `b16`, `b32` |
 | `ctx{ctx}` | Độ dài ngữ cảnh đầu vào | `ctxstd` (chuẩn tập dataset), `ctx1k`, `ctx4k`, `ctx8k`, `ctx16k` |
 | `cg` | Chế độ CUDA Graph | `cg` (Full CUDA Graph), `eager` (`--enforce-eager`) |
 | `t{temp}` | Chế độ Decoding / Sampling | `t0` (`temperature=0.0`), `t06` (`temperature=0.6, top_p=0.95, top_k=0` — truyền tường minh cùng `--generation-config vllm`) |
-| `task` | Tác vụ / Mục đích chạy | `sum`, `math`, `pilot_math_think`, `pilot_math_nothink`, `longctx`, `prof` |
+| `task` | Tác vụ / Mục đích chạy | `sum`, `math`, `math_en` (đối chứng 64 câu Global-MGSM tiếng Anh khớp `sample_id` với `global_mgsm_vi_sweep64.jsonl`), `pilot_math_think`, `pilot_math_nothink`, `longctx`, `prof` |
 
 ### Ví dụ `config_id` hợp lệ
 
@@ -63,14 +63,14 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | Cột | Kiểu | Mô tả / Giá trị hợp lệ |
 | :--- | :--- | :--- |
 | `config_id` | `str` (PK) | Khóa chính 8 đoạn (duy nhất 1 dòng cho mỗi lượt chạy hợp lệ). |
-| `step` | `str` | `pilot` \| `step1` \| `step2_batch_k` \| `step2_quant` \| `step2_cg` \| `step2_ctx` \| `prof` |
+| `step` | `str` | `pilot` \| `step1` \| `step2_batch_k` \| `step2_quant` \| `step2_cg` \| `step2_ctx` \| `step2_en_ctrl` \| `prof` |
 | `task` | `str` | Khớp đoạn `task` trong `config_id`. |
 | `dataset_scope` | `str` | `full` (300 sum / 250 math) \| `sweep64` (64 mẫu/tác vụ, lặp $2\times$ ở $B=32$) \| `pilot50` \| `longctx` \| `prof_synth` |
 | `target_quant` | `str` | `bf16` \| `w4a16` \| `w8a8` |
 | `target_model_id` | `str` | Repo HuggingFace đầy đủ của Target (ví dụ `Qwen/Qwen3-8B`). |
 | `drafter` | `str` | `base` \| `small06b` \| `eagle3` \| `dflash` \| `dspark` |
 | `draft_model_id` | `str` | Repo HuggingFace của Drafter (rỗng nếu `drafter == base`). |
-| `k_mode` | `str` | `k0` \| `k3` \| `k5` \| `k6` \| `k7` \| `adapt` |
+| `k_mode` | `str` | `k0` \| `k3` \| `k5` \| `k6` \| `k7` \| `k7triton` \| `adapt` |
 | `num_spec_tokens` | `int` | Số token draft truyền cho vLLM (`0` với `base`; trần $K_{\max}$ nếu `adapt`). |
 | `batch_size` | `int` | `1, 2, 4, 8, 16, 32` |
 | `context_len` | `str` | `std` \| `1k` \| `4k` \| `8k` \| `16k` |
@@ -108,6 +108,7 @@ Mọi bảng tổng hợp, tên file raw và khóa join giữa TV1, TV2, TV4, TV
 | `global_mgsm_vi_250.jsonl` | 250 dòng | TV4 | Toàn bộ tập test `vi`; đúng 64 dòng có `in_sweep64: true`. |
 | `xlsum_vi_sweep64.jsonl` | 64 dòng | TV4 | Bản sao chính xác 64 dòng `in_sweep64: true` từ `xlsum_vi_300.jsonl`, **giữ nguyên 100% `sample_id`**. |
 | `global_mgsm_vi_sweep64.jsonl` | 64 dòng | TV4 | Bản sao chính xác 64 dòng `in_sweep64: true` từ `global_mgsm_vi_250.jsonl`, **giữ nguyên 100% `sample_id`**. |
+| `global_mgsm_en_sweep64.jsonl` | 64 dòng | TV1 | Từ `CohereLabs/global-mgsm` (config `en`), giữ nguyên 100% `sample_id`, `orig_id`, `ground_truth_num` của `global_mgsm_vi_sweep64.jsonl`; `task: "math_en"`. |
 | `pilot_vigsm8k_50.jsonl` | 50 dòng | TV4 | Lấy từ `hllj/vi_gsm8k`, đã lọc trùng 0% giao với `global_mgsm_vi_250.jsonl`. |
 | `longctx_xlsum_1k.jsonl` | 24 dòng | TV2 | Ghép bài từ `xlsum` (`vi`) ngoài 300 mẫu chính; độ dài prompt $\in [950, 1050]$ token `Qwen3-8B`. |
 | `longctx_xlsum_4k.jsonl` | 24 dòng | TV2 | Tương tự; độ dài prompt $\in [3900, 4100]$ token. |
