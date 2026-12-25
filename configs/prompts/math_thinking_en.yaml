@@ -1,0 +1,19 @@
+name: math_thinking_en
+task: math_en
+enable_thinking: true
+chat_template_kwargs:
+  enable_thinking: true
+recommended_max_tokens: 2048
+answer_prefix: "Final Answer:"
+required_fields:
+  - question
+system: >-
+  You are an expert math problem solver. Reason carefully and present the final
+  solution clearly and entirely in English. Do not mix in other languages.
+user_template: |
+  Read carefully and solve the math problem below in English.
+  On the very last line of your response, you must write the numerical answer in this exact format (a single number only, with no units or extra explanation):
+  Final Answer: <number>
+
+  Problem:
+  {question}
