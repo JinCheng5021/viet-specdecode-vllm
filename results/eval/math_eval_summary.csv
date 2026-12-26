@@ -4,3 +4,5 @@ bf16__small06b__k5__b1__ctxstd__cg__t0__math,bf16,small06b,250,87.2,0.0,0.4,9.6,
 bf16__eagle3__k5__b1__ctxstd__cg__t0__math,bf16,eagle3,250,87.2,0.0,0.4,9.6,790.916
 bf16__dflash__k7__b1__ctxstd__cg__t0__math,bf16,dflash,250,87.2,0.0,0.4,9.6,790.916
 bf16__dspark__k7__b1__ctxstd__cg__t0__math,bf16,dspark,250,87.2,0.0,0.4,9.6,790.916
+w4a16__dspark__k7__b1__ctxstd__cg__t0__math,w4a16,dspark,250,85.6,0.0,0.0,7.6,828.836
+w8a8__dspark__k7__b1__ctxstd__cg__t0__math,w8a8,dspark,250,88.0,0.0,0.0,8.0,777.372

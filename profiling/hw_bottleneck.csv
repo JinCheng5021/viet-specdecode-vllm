@@ -1,0 +1,9 @@
+config_id,target_quant,drafter,k_mode,batch_size,context_len,cuda_graph,trace_mode,dram_bw_pct,sm_active_pct,tensor_core_pct,gemm_ms,attn_ms,other_kernel_ms
+bf16__base__k0__b1__ctxstd__cg__t0__prof,bf16,base,k0,1,std,true,node_only,73.99,69.69,23.57,11.5722,0.7841,0.6195
+bf16__small06b__k5__b1__ctxstd__cg__t0__prof,bf16,small06b,k5,1,std,true,node_only,52.25,58.91,17.20,18.0888,4.0204,2.6757
+bf16__dspark__k7__b1__ctxstd__cg__t0__prof,bf16,dspark,k7,1,std,true,node_only,74.55,72.90,24.38,14.5971,1.1804,0.8515
+bf16__base__k0__b16__ctxstd__cg__t0__prof,bf16,base,k0,16,std,true,node_only,74.16,74.57,24.77,11.7243,2.0126,0.9189
+bf16__dspark__k7__b16__ctxstd__cg__t0__prof,bf16,dspark,k7,16,std,true,node_only,56.66,78.93,45.83,17.9854,5.4073,1.6104
+w4a16__dspark__k7__b1__ctxstd__cg__t0__prof,w4a16,dspark,k7,1,std,true,node_only,59.22,72.28,15.06,8.0111,1.1725,0.5176
+w8a8__dspark__k7__b16__ctxstd__cg__t0__prof,w8a8,dspark,k7,16,std,true,node_only,50.87,75.25,37.32,13.1192,5.0911,2.1507
+bf16__dspark__k7__b1__ctx16k__cg__t0__prof,bf16,dspark,k7,1,16k,true,node_only,46.53,53.52,19.73,14.5550,15.1465,0.8254

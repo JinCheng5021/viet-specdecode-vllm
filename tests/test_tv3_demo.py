@@ -1,4 +1,4 @@
-"""Test kiểm tra demo_app (payload tắt thinking, đọc dữ liệu đóng băng, streaming mock)."""
+"""Test kiểm tra demo_app (payload tắt thinking, đọc dữ liệu thật, Tab 2 và streaming mock)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import time
 import urllib.request
+
+import pandas as pd
 
 from demo_app import client as demo_client
 from demo_app.mock_server import start_mock_servers
@@ -35,14 +37,50 @@ def test_load_frozen_samples_and_prompts() -> None:
         assert len(rendered.strip()) > 20
 
 
-def test_dashboard_collectors_safe_on_missing_plots() -> None:
-    plots = demo_client.collect_plot_files()
+def test_dashboard_reads_real_step1_csvs_and_ignores_dry_run() -> None:
     csvs = demo_client.collect_csv_files()
-    assert isinstance(plots, list)
-    assert all(isinstance(p, Path) for p in plots)
-    # Tuần 1 của Hoàng đã có sẵn vn_fertility_summary.csv & vn_token_length_stats.csv
     csv_names = {p.name for p in csvs}
-    assert "vn_fertility_summary.csv" in csv_names
+    expected = {
+        "system_summary.csv",
+        "exact_match_summary.csv",
+        "math_eval_summary.csv",
+        "sum_rouge_summary.csv",
+        "sum_judge_summary.csv",
+        "vn_fertility_summary.csv",
+        "vn_tau_correlation.csv",
+    }
+    assert expected.issubset(csv_names)
+    # Không kéo nhầm file trong results/eval/dry_run/
+    assert all("dry_run" not in p.parts for p in csvs)
+    # Đảm bảo toàn bộ CSV đọc sạch qua pandas
+    for path in csvs:
+        df = pd.read_csv(path)
+        assert len(df) > 0
+
+    grouped = demo_client.group_csv_files(csvs)
+    assert len(grouped) == 3
+
+    highlights = demo_client.compute_step1_highlights()
+    assert "best_math" in highlights
+    assert "best_sum" in highlights
+    assert "math_pass1" in highlights
+    assert "sum_judge" in highlights
+
+
+def test_group_plot_files_and_captions(tmp_path: Path) -> None:
+    fake_plots = [
+        tmp_path / "step1_tpot_speedup_b1_b8.png",
+        tmp_path / "step2_quant_headroom.png",
+        tmp_path / "pareto_frontier.png",
+    ]
+    for p in fake_plots:
+        p.write_bytes(b"")
+
+    grouped = demo_client.group_plot_files(fake_plots)
+    assert "Bước 1 — So sánh 4 thế hệ Drafter" in grouped
+    assert "Bước 2 — Tối ưu hệ thống & Profiling GPU (nsys)" in grouped
+    assert "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng" in grouped
+    assert "So sánh TPOT" in demo_client.plot_caption(fake_plots[0])
 
 
 def test_mock_server_streaming_and_no_think_block() -> None:
@@ -91,16 +129,16 @@ def test_mock_server_streaming_and_no_think_block() -> None:
         assert base_n == opt_n and base_n > 10
         assert opt_tps > base_tps * 1.5
 
-        # Kiểm tra server nhận đúng chat_template_kwargs.enable_thinking=False
         health = json.loads(
             urllib.request.urlopen(f"http://127.0.0.1:{opt_port}/health", timeout=2).read()
         )
         assert health["last_chat_template_kwargs"] == {"enable_thinking": False}
 
-        # Kiểm tra Prometheus metrics cho tau
-        metrics_txt = urllib.request.urlopen(
-            f"http://127.0.0.1:{opt_port}/metrics", timeout=2
-        ).read().decode("utf-8")
+        metrics_txt = (
+            urllib.request.urlopen(f"http://127.0.0.1:{opt_port}/metrics", timeout=2)
+            .read()
+            .decode("utf-8")
+        )
         drafts = float(
             re.search(r"vllm:spec_decode_num_drafts_total\{[^}]+\}\s+(\d+)", metrics_txt).group(1)
         )

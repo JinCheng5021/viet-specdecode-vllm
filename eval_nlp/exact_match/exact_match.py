@@ -27,7 +27,7 @@ from typing import Any, Protocol
 from eval_nlp.math_eval.math_eval import extract_final_answer, numbers_equal
 
 DEFAULT_TOKENIZER_ID = "Qwen/Qwen3-8B"
-MATH_TASKS = frozenset({"math", "pilot_math_think", "pilot_math_nothink"})
+MATH_TASKS = frozenset({"math", "math_en", "pilot_math_think", "pilot_math_nothink"})
 
 EXACT_MATCH_COLUMNS: tuple[str, ...] = (
     "spec_config_id",

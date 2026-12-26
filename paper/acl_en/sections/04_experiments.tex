@@ -85,6 +85,129 @@ Math & Subword frag. ratio & .032 & $-.009$ & $-.002$ & .013 \\
 % Nhớ nêu rõ điểm gãy Batch Size, K vs. Adaptive, tác động Quant, CUDA Graph và Context 1K--16K.
 
 \subsection{Step 3: Lossless Verification and Speed--Quality Pareto Frontier}
+
+\paragraph{Lossless Verification Across Precisions (Part 3A).}
+Although speculative decoding is theoretically distribution-preserving under
+greedy decoding ($T{=}0$) \citep{leviathan2023fast}, parallel target
+verification changes the matrix-multiply batch dimension from $M{=}1$ (GEMV)
+to $M{=}K{+}1$ (GEMM), introducing kernel-level floating-point and integer
+accumulation differences. Table~\ref{tab:lossless_exact_match} summarizes
+token-level comparisons against precision-matched \texttt{Target-only}
+baselines using exact \texttt{vllm\_api} token IDs across all 16 pairs: full
+\texttt{BF16} ($n{=}300$ \texttt{XL-Sum} \citep{hasan2021xlsum}; $n{=}250$
+\texttt{Global-MGSM} \citep{shi2022mgsm}) and \texttt{sweep64} ($n{=}64$ per
+task) for \texttt{W4A16} and \texttt{W8A8}. Crucially, across every precision,
+\textbf{zero} divergences occur at token position 0 (confirming identical
+prefill outputs), and all evaluated drafters produce \textbf{100.00\%}
+token-identical sequences when compared against each other (all four
+\texttt{BF16} drafters on full sets, and \texttt{DSpark} vs.\
+\texttt{Qwen3-0.6B} on \texttt{W4A16} and \texttt{W8A8} \texttt{sweep64}).
+This proves that divergence stems strictly from target verification kernel
+numerics rather than drafter behavior.
+
+Because \texttt{W4A16} Marlin kernels \citep{frantar2024marlin} accumulate in
+FP16/BF16, \texttt{W4A16} mirrors the \texttt{BF16} drift profile
+(48.44\% vs.\ 48.67\% sequence exact match on summarization; median first
+divergence at tokens 77 vs.\ 86). By contrast, \texttt{W8A8} INT8 kernels
+\citep{xiao2023smoothquant} exhibit higher sensitivity between $M{=}1$ and
+$M{=}K{+}1$, reducing sequence exact match to 0.00\% (median first divergence
+at tokens 22 on summarization and 43 on math). Nevertheless, semantic
+correctness remains preserved on non-truncated math derivations: zero final
+answers flip across all 221 non-truncated \texttt{BF16} pairs (0/221) and all
+53 non-truncated \texttt{W8A8} pairs (0/53), while only 2/56 non-truncated
+\texttt{W4A16} pairs flip symmetrically, leaving \texttt{sweep64} Pass@1
+identical at 82.81\% for both \texttt{base} and \texttt{DSpark}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Prec. (N)} & \textbf{Task} & \textbf{Seq EM} & \textbf{Tok M.} & \textbf{Med Div} & \textbf{Flip} \\
+\midrule
+\texttt{BF16} (300) & \texttt{XL-Sum} & 48.67\% & 77.22\% & 86.0 & N/A \\
+\texttt{BF16} (250) & \texttt{G-MGSM} & 14.00\% & 31.12\% & 148.0 & 0/221 \\
+\midrule
+\texttt{W4A16} (64) & \texttt{XL-Sum} & 48.44\% & 76.18\% & 77.0 & N/A \\
+\texttt{W4A16} (64) & \texttt{G-MGSM} & 12.50\% & 28.91\% & 162.0 & 2/56 \\
+\midrule
+\texttt{W8A8} (64) & \texttt{XL-Sum} & 0.00\% & 26.04\% & 22.0 & N/A \\
+\texttt{W8A8} (64) & \texttt{G-MGSM} & 0.00\% & 10.58\% & 43.0 & 0/53 \\
+\bottomrule
+\end{tabular}
+\caption{Part 3A lossless exact-match verification against precision-matched \texttt{Target-only} baselines at $B{=}1, T{=}0$ (\texttt{vllm\_api} token IDs). Inter-drafter sequence EM is 100.00\% across every precision and task, with 0 position-0 divergences. \textbf{Flip} counts answer-changing divergences among non-truncated math pairs.}
+\label{tab:lossless_exact_match}
+\end{table}
+
+\paragraph{Vietnamese Mathematical Reasoning Quality and Error Analysis (Part 3B).}
+Table~\ref{tab:math_eval_quant} reports full 250-sample \texttt{Global-MGSM}
+accuracy and failure rates across the three target precisions. All four
+\texttt{BF16} drafters achieve identical 87.20\% Pass@1 ($-$1.60 pp vs.\
+\texttt{BF16 Base} at 88.80\%) with 0.00\% CJK leakage and 0.40\% repetition
+loops; paired inspection confirms \textbf{zero} non-truncated regressions, as
+all 8 samples solved by \texttt{BF16 Base} but missed by \texttt{BF16 + DSpark}
+are \texttt{max\_tokens=2048} truncations. Combining \texttt{DSpark} with
+\texttt{W8A8} raises decoding throughput from 75.2 to 281.6 tok/s
+(3.75$\times$ over \texttt{BF16 Base}) while preserving 88.00\% Pass@1
+($-$0.80 pp vs.\ \texttt{BF16 Base}, $+$0.80 pp vs.\ \texttt{BF16 + DSpark}),
+0.00\% CJK leakage, 0.00\% repetition loops, and \textbf{zero} non-truncated
+regressions relative to \texttt{BF16 Base} (all 10 non-truncated errors in
+\texttt{W8A8 + DSpark} also fail on \texttt{BF16 Base} or \texttt{BF16 + DSpark}).
+
+Pushing throughput further to 372.6 tok/s (4.96$\times$ over \texttt{BF16 Base})
+with \texttt{W4A16 + DSpark} lowers Pass@1 to 85.60\% ($-$3.20 pp). Manual audit
+of all outputs confirms 100\% parser accuracy on every non-truncated sample
+(using the standardized \texttt{primary\_prefix} extractor) and isolates
+\textbf{6 genuine non-truncated reasoning regressions} introduced by 4-bit
+weight quantization (\texttt{mgsm\_0048}, \texttt{mgsm\_0065},
+\texttt{mgsm\_0115}, \texttt{mgsm\_0162}, \texttt{mgsm\_0164},
+\texttt{mgsm\_0223}), alongside 6 offsetting recoveries on \texttt{BF16 Base}
+failures. These 6 regressions stem from omitted sub-quantities in multi-entity
+word problems, boundary inequality slips ($50D < 300$ rounded down to 5
+instead of solving $50D = 300$), and occasional literal placeholder tag leakage
+from the prompt template, whereas \texttt{max\_tokens=2048}
+truncation remains the dominant error source across all precisions (7.60\%--9.60\%).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{tok/s} & \textbf{Pass@1} & \textbf{CJK} & \textbf{Rep} & \textbf{Trunc} & \textbf{Tok} \\
+\midrule
+\texttt{BF16 Base} & 75.2 & 88.80\% & 0.00\% & 0.40\% & 8.00\% & 789.5 \\
+\texttt{BF16 + DSpark} & 223.6 & 87.20\% & 0.00\% & 0.40\% & 9.60\% & 790.9 \\
+\texttt{W8A8 + DSpark} & 281.6 & 88.00\% & 0.00\% & 0.00\% & 8.00\% & 777.4 \\
+\texttt{W4A16 + DSpark} & 372.6 & 85.60\% & 0.00\% & 0.00\% & 7.60\% & 828.8 \\
+\bottomrule
+\end{tabular}
+\caption{Part 3B mathematical reasoning evaluation on full \texttt{Global-MGSM} ($n{=}250$, $B{=}1, T{=}0$). Speed is $1000/\text{pr\_tpot\_mean\_ms}$. All four \texttt{BF16} drafters match \texttt{BF16 + DSpark} identically.}
+\label{tab:math_eval_quant}
+\end{table}
+
+\paragraph{English Cross-Lingual Control (\texttt{MGSM-EN-64}).}
+To isolate Vietnamese-specific effects from general reasoning capacity, we
+evaluate four \texttt{BF16} configurations (\texttt{base},
+\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, and \texttt{DSpark}) on the exact same
+64 \texttt{Global-MGSM} \citep{shi2022mgsm} problems in English
+(\texttt{global\_mgsm\_en\_sweep64}, $B{=}1, T{=}0$,
+\texttt{enable\_thinking=true}). Using the standardized English prefix
+(\texttt{Final Answer: <number>}), all four configurations achieve identical
+\textbf{95.31\%} Pass@1 (61/64, 0 non-truncated errors, 0.00\% CJK leakage,
+0.00\% repetition loops, and 4.69\% truncation), compared with 90.62\%
+(\texttt{base}) and 85.94\% (drafters; 12.50\% truncation) on the paired
+Vietnamese 64-sample subset. On exact-match verification, \texttt{math\_en}
+mirrors Vietnamese: all three speculative drafters are 100.00\% token-identical
+to one another, achieve 12.50\% sequence EM (26.93\% token match, median first
+divergence 162.5) against \texttt{bf16\_\_base}, and produce \textbf{zero}
+answer-changing flips across all 60 non-truncated pairs (0/60). Notably,
+English boosts acceptance length $\tau$ and speedup on the two hidden-state
+drafters---\texttt{EAGLE-3} ($3.14 \to 3.53$, $+0.39$; speedup
+$2.07\times \to 2.35\times$) and \texttt{DSpark} ($3.77 \to 4.19$, $+0.41$;
+$2.94\times \to 3.32\times$)---whereas multilingual-pretrained
+\texttt{Qwen3-0.6B} remains nearly language-invariant ($4.08 \to 4.13$,
+$+0.05$; $2.13\times \to 2.15\times$).
+
 % Tín điền kết quả Lossless & Pass@1/lỗi Toán + Hoàng điền ROUGE, Gemini Judge & đường biên Pareto.
 % Mốc chuẩn BF16 baseline (n=300 XL-Sum, B=1, T=0):
 % - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.

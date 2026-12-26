@@ -7,3 +7,11 @@ bf16__small06b__k5__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0_
 bf16__eagle3__k5__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,eagle3,250,vllm_api,14.0,31.1229,189.0372,148
 bf16__dflash__k7__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,dflash,250,vllm_api,14.0,31.1229,189.0372,148
 bf16__dspark__k7__b1__ctxstd__cg__t0__math,bf16__base__k0__b1__ctxstd__cg__t0__math,math,bf16,dspark,250,vllm_api,14.0,31.1229,189.0372,148
+w4a16__dspark__k7__b1__ctxstd__cg__t0__sum,w4a16__base__k0__b1__ctxstd__cg__t0__sum,sum,w4a16,dspark,64,vllm_api,48.4375,76.1777,82.6667,77
+w4a16__small06b__k5__b1__ctxstd__cg__t0__sum,w4a16__base__k0__b1__ctxstd__cg__t0__sum,sum,w4a16,small06b,64,vllm_api,48.4375,76.1777,82.6667,77
+w4a16__dspark__k7__b1__ctxstd__cg__t0__math,w4a16__base__k0__b1__ctxstd__cg__t0__math,math,w4a16,dspark,64,vllm_api,12.5,28.9067,184.3214,162.0
+w4a16__small06b__k5__b1__ctxstd__cg__t0__math,w4a16__base__k0__b1__ctxstd__cg__t0__math,math,w4a16,small06b,64,vllm_api,12.5,28.9067,184.3214,162.0
+w8a8__dspark__k7__b1__ctxstd__cg__t0__sum,w8a8__base__k0__b1__ctxstd__cg__t0__sum,sum,w8a8,dspark,64,vllm_api,0.0,26.0386,34.875,22.0
+w8a8__small06b__k5__b1__ctxstd__cg__t0__sum,w8a8__base__k0__b1__ctxstd__cg__t0__sum,sum,w8a8,small06b,64,vllm_api,0.0,26.0386,34.875,22.0
+w8a8__dspark__k7__b1__ctxstd__cg__t0__math,w8a8__base__k0__b1__ctxstd__cg__t0__math,math,w8a8,dspark,64,vllm_api,0.0,10.5782,67.1562,43.0
+w8a8__small06b__k5__b1__ctxstd__cg__t0__math,w8a8__base__k0__b1__ctxstd__cg__t0__math,math,w8a8,small06b,64,vllm_api,0.0,10.5782,67.1562,43.0

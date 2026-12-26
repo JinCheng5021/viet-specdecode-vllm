@@ -1,0 +1,5 @@
+config_id,target_quant,drafter,n_samples,pass_at_1_pct,cjk_leakage_pct,repetition_loop_pct,truncation_pct,mean_completion_tokens
+bf16__base__k0__b1__ctxstd__cg__t0__math_en,bf16,base,64,95.3125,0.0,0.0,4.6875,942.0
+bf16__small06b__k5__b1__ctxstd__cg__t0__math_en,bf16,small06b,64,95.3125,0.0,0.0,4.6875,914.1875
+bf16__eagle3__k5__b1__ctxstd__cg__t0__math_en,bf16,eagle3,64,95.3125,0.0,0.0,4.6875,914.1875
+bf16__dspark__k7__b1__ctxstd__cg__t0__math_en,bf16,dspark,64,95.3125,0.0,0.0,4.6875,914.1875

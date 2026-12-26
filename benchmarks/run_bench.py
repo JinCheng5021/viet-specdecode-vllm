@@ -260,6 +260,7 @@ async def run_benchmark_async(
     scrape_metrics: bool = True,
     timeout_s: float = 300.0,
     t1_wait_timeout_s: float = 10.0,
+    stagger_s: float = 0.0,
 ) -> dict[str, Any]:
     """Execute warm-up, steady-state concurrent benchmark, and save outputs."""
     parsed = parse_config_id(config_id)
@@ -350,9 +351,11 @@ async def run_benchmark_async(
             window_started = True
             window_started_event.set()
 
-        async def worker(sample: dict[str, Any], repeat_idx: int, req_uid: str) -> None:
+        async def worker(worker_idx: int, sample: dict[str, Any], repeat_idx: int, req_uid: str) -> None:
             nonlocal window_stopped, dispatched
             async with sem:
+                if stagger_s > 0.0 and worker_idx < target_active:
+                    await asyncio.sleep(worker_idx * stagger_s)
                 dispatched += 1
                 if monitor is not None and dispatched == target_active:
                     initial_dispatched.set()
@@ -392,7 +395,9 @@ async def run_benchmark_async(
         if pending_items:
             if monitor is not None:
                 starter_task = asyncio.create_task(_steady_state_starter())
-            await asyncio.gather(*(worker(s, r, uid) for s, r, uid in pending_items))
+            await asyncio.gather(
+                *(worker(idx, s, r, uid) for idx, (s, r, uid) in enumerate(pending_items))
+            )
 
         all_done.set()
         drain_started.set()
@@ -469,6 +474,12 @@ def main() -> None:
         default=None,
         help="Warm-up requests before steady-state window (default: max(4, batch_size))",
     )
+    parser.add_argument(
+        "--stagger-s",
+        type=float,
+        default=0.0,
+        help="Optional per-slot startup stagger in seconds before t1 to break lockstep waves (default: 0.0)",
+    )
     parser.add_argument("--raw-dir", type=Path, default=Path("results/raw"))
     parser.add_argument("--summary-csv", type=Path, default=Path("results/system_summary.csv"))
     parser.add_argument("--no-metrics-scrape", action="store_true")
@@ -503,6 +514,7 @@ def main() -> None:
             raw_path=raw_path,
             summary_csv=args.summary_csv,
             scrape_metrics=not args.no_metrics_scrape,
+            stagger_s=args.stagger_s,
         )
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))

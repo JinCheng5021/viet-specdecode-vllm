@@ -39,6 +39,13 @@ from eval_nlp.math_eval.math_eval import (
 
 DRAFTER_ORDER: tuple[str, ...] = ("base", "small06b", "eagle3", "dflash", "dspark")
 SPEC_DRAFTER_ORDER: tuple[str, ...] = ("small06b", "eagle3", "dflash", "dspark")
+CANONICAL_K_MODE: dict[str, str] = {
+    "base": "k0",
+    "small06b": "k5",
+    "eagle3": "k5",
+    "dflash": "k7",
+    "dspark": "k7",
+}
 K_MODE_PRIORITY: dict[str, int] = {"k0": 0, "k7": 1, "k6": 2, "k5": 3, "k3": 4, "adapt": 5}
 
 
@@ -90,7 +97,11 @@ def _discover_raw_files(
         ):
             continue
         key = (meta["drafter"], meta["task"])
-        prio = K_MODE_PRIORITY.get(meta["k_mode"], 99)
+        prio = (
+            -1
+            if meta["k_mode"] == CANONICAL_K_MODE.get(meta["drafter"])
+            else K_MODE_PRIORITY.get(meta["k_mode"], 99)
+        )
         candidates.setdefault(key, []).append((prio, stem, path))
 
     selected: dict[tuple[str, str], Path] = {}
