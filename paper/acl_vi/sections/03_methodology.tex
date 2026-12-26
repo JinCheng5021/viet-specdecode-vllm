@@ -7,6 +7,165 @@
 % - Sơn & Thành: Hệ thống đo đạc hiệu năng và Profiling GPU
 % - Tín & Hoàng: Các chỉ số đánh giá chất lượng và bảo toàn
 
+\subsection{Mô hình đích, các bộ Drafter và Lượng tử hóa}
+% Thành & Quang dịch phần này từ paper/acl_en/sections/03_methodology.tex.
+
+\subsection{Bộ dữ liệu tiếng Việt và Quy trình Prompting}
+\label{subsec:datasets_prompting}
+
+Để làm rõ cách giải mã suy đoán (speculative decoding) hành xử trên các miền
+entropy sinh chữ trái ngược nhau trong tiếng Việt, chúng tôi xây dựng và đóng
+băng một bộ chuẩn (benchmark) có khả năng tái lập gồm hai tác vụ cốt lõi---tóm
+tắt tin tức và giải toán suy luận nhiều bước---cùng một tập pilot tách biệt để
+chọn chế độ Thinking và một tập ngữ cảnh dài tổng hợp (Bảng~\ref{tab:datasets}).
+Toàn bộ trường văn bản được lấy từ các phân phối Parquet chuẩn, loại bỏ rác
+HTML và ký tự gạch dưới do tách từ cũ, đồng thời chuẩn hóa về Unicode NFC với
+xuống dòng LF của Unix nhằm tránh sai lệch phân mảnh BPE ở mức byte.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Bộ dữ liệu} & \textbf{Tác vụ / Mục đích} & \textbf{$N$} & \textbf{Tầng (S/M/L)} & \textbf{Trung vị tok.} \\
+\midrule
+\texttt{xlsum\_vi\_300} & Tóm tắt (Full) & 300 & 101 / 100 / 99 & 642,0 \\
+\texttt{xlsum\_vi\_sweep64} & Tóm tắt (Sweep) & 64 & 22 / 21 / 21 & 637,0 \\
+\texttt{global\_mgsm\_vi\_250} & Toán (Full) & 250 & 85 / 82 / 83 & 74,5 \\
+\texttt{global\_mgsm\_vi\_sweep64} & Toán (Sweep) & 64 & 22 / 21 / 21 & 73,5 \\
+\texttt{pilot\_vigsm8k\_50} & Pilot Think & 50 & 17 / 17 / 16 & 72,5 \\
+\texttt{longctx\_xlsum\_\{1k..16k\}} & Quét ngữ cảnh & 24/24/24/16 & --- & 1K--16K \\
+\bottomrule
+\end{tabular}
+\caption{Các bộ dữ liệu đánh giá tiếng Việt đã đóng băng và thống kê độ dài token đầu vào theo tokenizer \texttt{Qwen3-8B} (ba tầng \texttt{short}/\texttt{medium}/\texttt{long}, \texttt{seed=42}).}
+\label{tab:datasets}
+\end{table}
+
+\paragraph{Tóm tắt văn bản (\texttt{XL-Sum}).}
+Từ tập kiểm tra tiếng Việt của \texttt{csebuetnlp/xlsum}
+\citep{hasan2021xlsum}, chúng tôi lọc bỏ các bài báo rỗng hoặc chứa lỗi ký tự
+rồi lấy mẫu phân tầng theo độ dài gồm $N{=}300$ bài (\texttt{xlsum\_vi\_300}),
+chia thành ba tầng dựa trên số token đầu vào của \texttt{Qwen/Qwen3-8B}
+(\texttt{short}: 101, \texttt{medium}: 100, \texttt{long}: 99; nhỏ nhất 129,
+trung vị 642,0, trung bình 698,7, lớn nhất 1.660 token, \texttt{seed=42}). Tác
+vụ tóm tắt tạo ra mức kế thừa từ vựng và tính liên tục cú pháp cao từ bài báo
+nguồn, đại diện cho vùng có độ dễ đoán cao đối với các bộ drafter. Để phục vụ
+khảo sát đa trục ở Bước~2 mà không phải chạy lặp lại các lượt $B{=}1$ tốn kém,
+chúng tôi trích xuất thêm tập con phân tầng 64 mẫu (\texttt{xlsum\_vi\_sweep64},
+chia tầng 22/21/21, trung vị 637,0 token) và đảm bảo bất biến chặt chẽ
+$\text{sample\_id}(\text{sweep64}) \subset \text{sample\_id}(\text{full})$
+thông qua cờ \texttt{in\_sweep64}. Với bài đo mở rộng độ dài ngữ cảnh đến 16K
+token, các bài báo \texttt{XL-Sum} nằm ngoài \texttt{xlsum\_vi\_300} được ghép
+nối thành bốn ngưỡng độ dài (\texttt{1k}: $[950, 1050]$, \texttt{4k}:
+$[3900, 4100]$, \texttt{8k}: $[7800, 8200]$ và \texttt{16k}: $[15600, 16200]$
+token prompt theo \texttt{Qwen3-8B}) gồm lần lượt 24, 24, 24 và 16 prompt.
+
+\paragraph{Giải toán suy luận (\texttt{Global-MGSM}).}
+Để đối lập với tóm tắt, chúng tôi đánh giá khả năng suy luận số học nhiều bước
+trên toàn bộ tập kiểm tra tiếng Việt $N{=}250$ câu của
+\texttt{CohereLabs/global-mgsm} \citep{shi2022mgsm}
+(\texttt{global\_mgsm\_vi\_250}; chia tầng 85/82/83; độ dài đề bài nhỏ nhất 30,
+trung vị 74,5, trung bình 79,1, lớn nhất 194 token), đi kèm tập con phân tầng 64
+mẫu (\texttt{global\_mgsm\_vi\_sweep64}, 22/21/21, trung vị 73,5 token). Toàn
+bộ đáp án số chuẩn (ground truth) được đưa về dạng chuỗi thập phân chuẩn không
+chứa dấu phân tách hàng nghìn theo vùng miền. So với tóm tắt tin tức, các chuỗi
+lời giải toán từng bước có độ bất định token tiếp theo cao hơn rõ rệt tại các
+toán hạng và phép tính trung gian.
+
+\paragraph{Tập Pilot tách biệt (\texttt{vi\_gsm8k}) và Lọc trùng.}
+Vì \texttt{hllj/vi\_gsm8k} và \texttt{Global-MGSM} dùng chung nguồn bài toán
+GSM8K với cách diễn đạt tiếng Việt khác nhau, chúng tôi áp dụng bộ lọc trùng
+lặp nhiều tầng đối chiếu với \texttt{global\_mgsm\_vi\_250} trước khi lấy mẫu
+phân tầng $N{=}50$ câu pilot (\texttt{pilot\_vigsm8k\_50}; 17/17/16; nhỏ nhất
+36, trung vị 72,5, trung bình 81,2, lớn nhất 145 token). Mọi câu hỏi ứng viên
+có độ tương đồng Jaccard 4-gram ký tự $\ge 0,35$, Jaccard theo từ $\ge 0,40$,
+trùng chính xác chuỗi sau chuẩn hóa, hoặc trùng đáp án đi kèm dấu hiệu số học
+hay trùng từ vựng một phần đều bị loại bỏ, đảm bảo 0\% rò rỉ dữ liệu (mức trùng
+lớn nhất quan sát được: Jaccard 4-gram ký tự 0,2086 và Jaccard từ 0,3846).
+
+\paragraph{Quy trình Prompt tiếng Việt chuẩn hóa.}
+Các file JSONL đóng băng chỉ lưu dữ liệu thô đã làm sạch; hướng dẫn hệ thống và
+mẫu câu hỏi được tách riêng vào các file YAML có quản lý phiên bản
+(\texttt{configs/prompts/*.yaml}) và lắp ghép động khi suy luận. Chúng tôi
+truyền tường minh \texttt{chat\_template\_kwargs=\{"enable\_thinking": \dots\}}
+cho mọi yêu cầu và tắt hẳn cờ \texttt{--reasoning-parser} của vLLM để toàn bộ
+nội dung sinh ra---bao gồm cả chuỗi suy luận \texttt{<think>...</think>}---được
+giữ nguyên văn trong \texttt{output\_text} và \texttt{output\_token\_ids}. Với
+tác vụ tóm tắt (\texttt{summarization.yaml}), chế độ thinking được cố định là
+\texttt{false} (\texttt{max\_tokens=384}), yêu cầu mô hình viết một đoạn tóm tắt
+tiếng Việt trung thực dài 3--5 câu không mở đầu thừa hay suy diễn ngoài bài. Với
+giải toán, chúng tôi thiết kế hai mẫu tương đương triển khai Chain-of-Thought
+tiếng Việt \citep{wei2022cot}: \texttt{math\_cot.yaml}
+(\texttt{enable\_thinking=false}, \texttt{max\_tokens=1024}) và
+\texttt{math\_thinking.yaml} (\texttt{enable\_thinking=true},
+\texttt{max\_tokens=2048}). Cả hai đều cấm trộn chữ Hán hoặc tiếng Anh và bắt
+buộc kết thúc bằng dòng chuẩn (\texttt{Đáp án cuối cùng: <số>}) để trích xuất
+tự động chính xác.
+
+\paragraph{Giao thức Thử nghiệm Pilot chế độ Thinking.}
+Trước khi chạy toàn bộ 250 câu giải toán, chúng tôi thực hiện thử nghiệm có kiểm
+soát trên 50 mẫu \texttt{pilot\_vigsm8k\_50} ($B{=}1$, giải mã tham lam
+$T{=}0$) nhằm so sánh \texttt{enable\_thinking=true} (\texttt{max\_tokens=2048})
+với CoT tiếng Việt tắt thinking (\texttt{max\_tokens=1024}) trên cả năm cấu hình
+\texttt{BF16}. Việc bật thinking giúp nâng Pass@1 từ 86,0\% lên 96,0\%
+($+10,0$ điểm~\%; 5 câu thắng chỉ nhờ thinking, 0 câu suy giảm) trên
+\texttt{bf16\_\_base} và từ 86,0\% lên 92,0\% ($+6,0$ điểm~\%; 3 câu thắng, 0
+câu suy giảm) trên cả bốn bộ drafter, đồng thời giữ tỷ lệ rò rỉ chữ Hán ở 0,0\%
+và tỷ lệ cắt cụt ở 4,0\% (số token sinh trung bình tăng từ 289,7 lên 695,0 trên
+\texttt{base}). Quan trọng hơn, chế độ thinking còn làm tăng độ dài chấp nhận
+trung bình ($\tau$) cho cả ba bộ drafter thế hệ mới dùng biểu diễn ẩn và sinh
+song song theo khối (\texttt{EAGLE-3}: $3,09 \to 3,18$; \texttt{DFlash}:
+$3,24 \to 3,42$; \texttt{DSpark}: $3,51 \to 3,88$), trong khi
+\texttt{Small Draft 0.6B} giảm nhẹ từ 4,49 xuống 4,21. Dựa trên bằng chứng thực
+nghiệm này, nhóm chốt khóa \texttt{enable\_thinking=true}
+(\texttt{math\_thinking.yaml}, \texttt{max\_tokens=2048}) cho toàn bộ thí nghiệm
+giải toán ở Bước~1 và Bước~2, và \texttt{enable\_thinking=false}
+(\texttt{summarization.yaml}, \texttt{max\_tokens=384}) cho tác vụ tóm tắt.
+
+\subsection{Hệ thống đo đạc hiệu năng và Profiling GPU}
+% Sơn & Thành dịch phần này từ paper/acl_en/sections/03_methodology.tex.
+
+\subsection{Các chỉ số đánh giá}
+\label{subsec:eval_metrics}
+
+\paragraph{Kiểm chứng Khớp tuyệt đối cấp Token (Phần 3A).}
+Mặc dù giải mã suy đoán \citep{leviathan2023fast} bảo toàn phân phối đầu ra về
+mặt lý thuyết, cơ chế kiểm chứng song song và các nhân lượng tử hóa trên GPU có
+thể phát sinh sai số số thực không tất định \citep{kwon2023vllm, li2025eagle3,
+chen2026dflash, cheng2026dspark}. Ở giải mã tham lam ($B{=}1, T{=}0$), chúng
+tôi đo lường tính bảo toàn thực tế bằng bộ so khớp hai nhánh: khi cả lượt chạy
+speculative và mốc tham chiếu chỉ dùng mô hình đích đều trả về
+\texttt{output\_token\_ids} khác \texttt{null} trực tiếp từ vLLM
+(\texttt{return\_token\_ids=True}), chúng tôi so khớp trực tiếp hai mảng số
+nguyên ID token (nhánh \texttt{vllm\_api}); nếu thiếu, văn bản được tách lại tất
+định bằng tokenizer \texttt{Qwen/Qwen3-8B} (\texttt{add\_special\_tokens=False}).
+Trên toàn bộ 550 mẫu \texttt{BF16} (300 tóm tắt + 250 toán) của bốn bộ drafter
+và các tập con 64 mẫu lượng tử hóa (\texttt{in\_sweep64 == true} ghép theo
+\texttt{sample\_id}), chúng tôi báo cáo tỷ lệ khớp tuyệt đối cả chuỗi
+(\emph{Seq EM}), tỷ lệ khớp từng token, cùng giá trị trung bình và trung vị vị
+trí token lệch đầu tiên trên các mẫu không trùng khớp, kết hợp kiểm tra định
+tính xem sai khác có làm đổi đáp án cuối hay không.
+
+\paragraph{Độ chính xác Giải toán và Các dạng lỗi (Phần 3B).}
+Để đánh giá giải toán tiếng Việt (cũng như đối chứng tiếng Anh) mà không phạt
+nhầm định dạng số hợp lệ theo vùng miền, chúng tôi trước hết loại bỏ toàn bộ
+khối \texttt{<think>...</think>} đã đóng và phần đầu \texttt{<think>} chưa đóng
+do cắt cụt, rồi trích xuất đáp án số theo trình tự ưu tiên năm tầng: (1)~tiền
+tố chuẩn (\texttt{Đáp án cuối cùng:} cho tiếng Việt và \texttt{Final Answer:}
+cho đối chứng tiếng Anh \texttt{MGSM-EN-64}), (2)~dấu hiệu \texttt{####} kiểu
+GSM8K, (3)~biểu thức \LaTeX{} \texttt{\textbackslash boxed\{...\}}, (4)~tiền tố
+phụ (\texttt{Đáp án:}, \texttt{Kết quả:}, \texttt{Answer:}), và (5)~con số
+cuối cùng xuất hiện trong đoạn còn lại. Khi dòng đáp án chứa phương trình (ví
+dụ $5 + 3 = 8$), giá trị ở vế phải sau dấu bằng cuối cùng được ưu tiên. Chuỗi
+số thu được được chuẩn hóa thống nhất cả kiểu Việt Nam (\texttt{1.200.000},
+\texttt{12,5}) lẫn quốc tế (\texttt{1,200,000}, \texttt{12.5}) và so sánh bằng
+\texttt{Decimal} chính xác để tính Pass@1. Trên toàn bộ \texttt{output\_text}
+nguyên gốc, chúng tôi theo dõi thêm ba dạng lỗi: rò rỉ chữ Hán khớp regex
+\texttt{[\textbackslash u4e00-\textbackslash u9fff]}, lặp vòng liên tiếp khi
+bất kỳ đoạn liền kề nào dài $\ge 8$ token từ/dấu câu lặp $\ge 3$ lần liên tục,
+và cắt cụt ngữ cảnh (\texttt{finish\_reason == "length"}), kèm số token sinh
+trung bình.
+
 \paragraph{Chất lượng tóm tắt (Phần 3B).}
 Để đánh giá chất lượng tóm tắt tiếng Việt mà không phụ thuộc thư viện tách từ
 ngoài, chúng tôi tính điểm F1 ROUGE-1, ROUGE-2 và ROUGE-L theo thang 0--100

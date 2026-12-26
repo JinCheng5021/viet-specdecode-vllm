@@ -321,9 +321,13 @@ def test_extract_final_answer_equation_in_answer_line(output_text: str, expected
     ("output_text", "expected_val", "expected_method"),
     [
         ("Đáp án cuối cùng: 42", "42", "primary_prefix"),
+        ("Final Answer: 70000", "70000", "primary_prefix"),
+        ("**Final Answer:** 1,250.5", "1250.5", "primary_prefix"),
+        ("Final Answer: 200,000 - 130,000 = 70,000", "70000", "primary_prefix"),
         ("Suy ra\n#### 15", "15", "hash_prefix"),
         ("Vậy kết quả là \\boxed{7.5}.", "7.5", "boxed"),
         ("Kết quả: 120", "120", "secondary_prefix"),
+        ("Answer: 42", "42", "secondary_prefix"),
         ("Tổng cộng có 9 quả cam.", "9", "last_number"),
         ("Không có con số nào.", None, "none"),
         ("<think>Chỉ có nháp 99 chưa đóng", None, "none"),

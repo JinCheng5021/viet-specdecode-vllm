@@ -10,6 +10,9 @@ Evaluates Turn 1 (BF16 Full) + Turn 2 (W4A16 & W8A8 Quantized) GPU raw outputs a
       * `w4a16__dspark__k7` (Full 250)
       * `w8a8__dspark__k7` (Full 250)
       + in-memory Sweep64 sanity check & qualitative cross-precision error audit.
+  - `math_en`: English cross-lingual control evaluation on `global_mgsm_en_sweep64.jsonl`
+      (`bf16__base`, `bf16__small06b`, `bf16__eagle3`, `bf16__dspark`) with paired
+      EN-64 vs. VI-64 comparison and exact-match checks.
   - `all`: `exact` + `math`
 
 All outputs strictly conform to `docs/SCHEMA_CONTRACT.md` (UTF-8, LF, Unicode NFC).
@@ -18,6 +21,7 @@ All outputs strictly conform to `docs/SCHEMA_CONTRACT.md` (UTF-8, LF, Unicode NF
 from __future__ import annotations
 
 import argparse
+import csv
 import statistics
 import sys
 from pathlib import Path
@@ -43,11 +47,14 @@ from eval_nlp.math_eval.math_eval import (
 from eval_nlp.run_week2_eval import (
     DRAFTER_ORDER,
     SPEC_DRAFTER_ORDER,
+    _compute_spec_means,
     _discover_raw_files,
     _fmt_opt,
     _nfc,
     _write_text_lf,
 )
+
+EN_CONTROL_DRAFTERS: tuple[str, ...] = ("base", "small06b", "eagle3", "dspark")
 
 QUANT_EXACT_SPECS: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("bf16", False, SPEC_DRAFTER_ORDER),
@@ -642,15 +649,284 @@ def run_week3_math_eval(
     }
 
 
+def _load_system_summary_map(path: Path | None) -> dict[str, dict[str, str]]:
+    if path is None or not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8", newline="") as f:
+        return {row["config_id"]: row for row in csv.DictReader(f) if row.get("config_id")}
+
+
+def _fmt_sys_float(val: str | None, fmt: str = ".2f") -> str:
+    if val is None or val == "":
+        return "—"
+    try:
+        return format(float(val), fmt)
+    except ValueError:
+        return "—"
+
+
+def run_mgsm_en_control_eval(
+    *,
+    raw_dir: Path,
+    frozen_dir: Path,
+    eval_dir: Path,
+    system_summary_csv: Path | None = Path("results/system_summary.csv"),
+    max_audit_examples: int = 10,
+    allow_missing: bool = False,
+) -> dict[str, Any]:
+    """Evaluate MGSM-EN-64 cross-lingual control runs (`task=math_en`, BF16, B=1, T=0)."""
+    en_dataset_path = frozen_dir / "global_mgsm_en_sweep64.jsonl"
+    if not en_dataset_path.exists():
+        raise FileNotFoundError(f"Missing frozen EN control dataset: {en_dataset_path}")
+    en_dataset_rows = load_jsonl_records(en_dataset_path)
+    expected_n = len(en_dataset_rows)
+    en_dataset_by_id = {str(r["sample_id"]): r for r in en_dataset_rows}
+    en_sample_ids = set(en_dataset_by_id.keys())
+
+    discovered = _discover_raw_files(raw_dir, target_quant="bf16")
+    selected_paths: list[tuple[str, Path]] = []
+    missing: list[str] = []
+    for drafter in EN_CONTROL_DRAFTERS:
+        path = discovered.get((drafter, "math_en"))
+        if path is None:
+            missing.append(f"bf16__{drafter}__*__b1__ctxstd__cg__t0__math_en.jsonl.gz")
+        else:
+            selected_paths.append((drafter, path))
+
+    if missing and not allow_missing:
+        raise FileNotFoundError(
+            f"Missing required MGSM-EN-64 raw files in {raw_dir}: {', '.join(missing)}"
+        )
+    if not selected_paths:
+        raise FileNotFoundError(f"No MGSM-EN-64 BF16 raw files found in {raw_dir}")
+
+    sys_map = _load_system_summary_map(system_summary_csv)
+
+    all_per_sample: list[dict[str, Any]] = []
+    all_summaries: list[dict[str, Any]] = []
+    en_stats_by_drafter: dict[str, dict[str, Any]] = {}
+    en_raw_by_drafter: dict[str, dict[str, dict[str, Any]]] = {}
+    en_ps_by_drafter: dict[str, dict[str, dict[str, Any]]] = {}
+
+    for drafter, raw_path in selected_paths:
+        per_sample, summary = evaluate_math_run(raw_path, en_dataset_path)
+        if summary["n_samples"] != expected_n and not allow_missing:
+            raise ValueError(
+                f"Expected {expected_n} samples for {summary['config_id']}, "
+                f"got {summary['n_samples']} in {raw_path.name}"
+            )
+        mean_tau, mean_alpha = _compute_spec_means(raw_path)
+        raw_map = {
+            str(r["sample_id"]): r
+            for r in load_jsonl_records(raw_path)
+            if int(r.get("repeat_idx", 0)) == 0
+        }
+        method_counts = _count_extraction_methods(raw_map)
+        sys_row = sys_map.get(summary["config_id"], {})
+        all_per_sample.extend(per_sample)
+        all_summaries.append(summary)
+        en_raw_by_drafter[drafter] = raw_map
+        en_ps_by_drafter[drafter] = {str(r["sample_id"]): r for r in per_sample}
+        en_stats_by_drafter[drafter] = {
+            **summary,
+            "mean_tau": mean_tau,
+            "mean_alpha": mean_alpha,
+            "method_counts": method_counts,
+            "tpot_ms": sys_row.get("pr_tpot_mean_ms"),
+            "speedup": sys_row.get("actual_speedup"),
+            "raw_path": raw_path,
+        }
+
+    lines: list[str] = [
+        "# Đối chứng Chéo ngôn ngữ Tiếng Anh — `MGSM-EN-64` (`task=math_en`, BF16, B=1, T=0)",
+        "",
+        "## 1. Tổng hợp 4 cấu hình `MGSM-EN-64` (`global_mgsm_en_sweep64.jsonl`)",
+        "",
+        "| Drafter | `config_id` | N | Pass@1 (%) | CJK (%) | Rep Loop (%) | Trunc (%) | Mean Tokens | Mean τ | Mean α | TPOT (ms) | Speedup | Extraction Methods |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+    ]
+    for drafter, _ in selected_paths:
+        st = en_stats_by_drafter[drafter]
+        lines.append(
+            f"| `{drafter}` | `{st['config_id']}` | {st['n_samples']} | "
+            f"{st['pass_at_1_pct']:.2f} | {st['cjk_leakage_pct']:.2f} | "
+            f"{st['repetition_loop_pct']:.2f} | {st['truncation_pct']:.2f} | "
+            f"{_fmt_opt(st['mean_completion_tokens'], '.1f')} | "
+            f"{_fmt_opt(st['mean_tau'], '.2f')} | {_fmt_opt(st['mean_alpha'], '.3f')} | "
+            f"{_fmt_sys_float(st['tpot_ms'], '.2f')} | {_fmt_sys_float(st['speedup'], '.2f')}× | "
+            f"`{_format_method_counts(st['method_counts'])}` |"
+        )
+
+    # Section 2: Paired EN-64 vs VI-64 comparison on exact matching sample_ids
+    vi_dataset_path = frozen_dir / "global_mgsm_vi_250.jsonl"
+    paired_rows: list[str] = []
+    if vi_dataset_path.exists():
+        for drafter, _ in selected_paths:
+            vi_path = discovered.get((drafter, "math"))
+            if vi_path is None:
+                continue
+            vi_ps, vi_summ = evaluate_math_run(vi_path, vi_dataset_path)
+            vi_raw_64 = [
+                r
+                for r in load_jsonl_records(vi_path)
+                if int(r.get("repeat_idx", 0)) == 0 and str(r["sample_id"]) in en_sample_ids
+            ]
+            vi_ps_64 = [r for r in vi_ps if r["sample_id"] in en_sample_ids]
+            if not vi_ps_64:
+                continue
+            n_vi = len(vi_ps_64)
+            vi_p1 = 100.0 * sum(1 for r in vi_ps_64 if r["is_correct"]) / n_vi
+            vi_tr = 100.0 * sum(1 for r in vi_ps_64 if r["is_truncated"]) / n_vi
+            vi_toks = [
+                float(r["completion_tokens"])
+                for r in vi_raw_64
+                if r.get("completion_tokens") is not None
+            ]
+            vi_mean_tok = statistics.mean(vi_toks) if vi_toks else None
+            vi_taus = [
+                float(r["mean_acceptance_length"])
+                for r in vi_raw_64
+                if r.get("mean_acceptance_length") is not None
+            ]
+            vi_mean_tau = statistics.mean(vi_taus) if vi_taus else None
+            en_st = en_stats_by_drafter[drafter]
+            delta_p1 = en_st["pass_at_1_pct"] - vi_p1
+            delta_tr = en_st["truncation_pct"] - vi_tr
+            delta_tau = (
+                en_st["mean_tau"] - vi_mean_tau
+                if en_st["mean_tau"] is not None and vi_mean_tau is not None
+                else None
+            )
+            vi_sys = sys_map.get(vi_summ["config_id"], {})
+            vi_spd_str = _fmt_sys_float(vi_sys.get("actual_speedup"), ".2f")
+            en_spd_str = _fmt_sys_float(en_st["speedup"], ".2f")
+            paired_rows.append(
+                f"| `{drafter}` | {vi_p1:.2f} / **{en_st['pass_at_1_pct']:.2f}** ({delta_p1:+.2f}) | "
+                f"{vi_tr:.2f} / {en_st['truncation_pct']:.2f} ({delta_tr:+.2f}) | "
+                f"{_fmt_opt(vi_mean_tok, '.1f')} / {_fmt_opt(en_st['mean_completion_tokens'], '.1f')} | "
+                f"{_fmt_opt(vi_mean_tau, '.2f')} / {_fmt_opt(en_st['mean_tau'], '.2f')} ({_fmt_opt(delta_tau, '+.2f')}) | "
+                f"{vi_spd_str}× / {en_spd_str}× |"
+            )
+
+    if paired_rows:
+        lines.extend(
+            [
+                "",
+                "## 2. Đối chiếu cặp trên đúng cùng 64 `sample_id` (`VI-64` vs. `EN-64`)",
+                "",
+                "| Drafter | Pass@1 VI / EN (Δ pp) | Trunc VI / EN (Δ pp) | Mean Tokens VI / EN | Mean τ VI / EN (Δ) | Speedup VI / EN |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: |",
+                *paired_rows,
+            ]
+        )
+
+    # Section 3: Exact match verification on math_en (vs base and inter-drafter vs small06b)
+    en_base_entry = en_stats_by_drafter.get("base")
+    em_lines: list[str] = []
+    if en_base_entry is not None:
+        ref_path = en_base_entry["raw_path"]
+        for drafter in ("small06b", "eagle3", "dspark"):
+            st = en_stats_by_drafter.get(drafter)
+            if st is None:
+                continue
+            summ, divs = evaluate_exact_match_pair_detailed(st["raw_path"], ref_path)
+            s_map = _index_by_sample_id(load_jsonl_records(st["raw_path"]), st["raw_path"], sweep64_only=False)
+            r_map = _index_by_sample_id(load_jsonl_records(ref_path), ref_path, sweep64_only=False)
+            both_stop = sum(
+                1
+                for sid in s_map
+                if s_map[sid].get("finish_reason") != "length"
+                and r_map[sid].get("finish_reason") != "length"
+            )
+            total_chg, nt_chg, tr_chg = _count_answer_changes(divs, "math")
+            em_lines.append(
+                f"| `{drafter}` vs. `base` | {summ['n_samples']} | `{summ['token_id_source']}` | "
+                f"{summ['seq_exact_match_pct']:.2f} | {summ['token_match_pct']:.2f} | "
+                f"{_fmt_opt(summ['median_first_div_pos'], '.1f')} | "
+                f"{total_chg} ({nt_chg}/{both_stop} non-trunc, {tr_chg} trunc) |"
+            )
+    en_sm_entry = en_stats_by_drafter.get("small06b")
+    if en_sm_entry is not None:
+        ref_path = en_sm_entry["raw_path"]
+        for drafter in ("eagle3", "dspark"):
+            st = en_stats_by_drafter.get(drafter)
+            if st is None:
+                continue
+            summ = evaluate_exact_match_pair(st["raw_path"], ref_path)
+            em_lines.append(
+                f"| `{drafter}` vs. `small06b` | {summ['n_samples']} | `{summ['token_id_source']}` | "
+                f"**{summ['seq_exact_match_pct']:.2f}** | **{summ['token_match_pct']:.2f}** | "
+                f"{_fmt_opt(summ['median_first_div_pos'], '.1f')} | 0 |"
+            )
+    if em_lines:
+        lines.extend(
+            [
+                "",
+                "## 3. Kiểm chứng bảo toàn Exact Match trên `MGSM-EN-64`",
+                "",
+                "| Cặp so khớp | N | Source | Seq EM (%) | Token Match (%) | Med 1st Div | Answer-Changing Divs |",
+                "| :--- | :---: | :--- | :---: | :---: | :---: | :---: |",
+                *em_lines,
+            ]
+        )
+
+    # Section 4: Error audit on wrong / truncated EN samples
+    audit_drafter = "base" if "base" in en_ps_by_drafter else selected_paths[0][0]
+    wrong_samples = sorted(
+        (rec for rec in en_ps_by_drafter[audit_drafter].values() if not rec["is_correct"]),
+        key=lambda rec: (bool(rec["is_truncated"]), str(rec["sample_id"])),
+    )
+    n_trunc_wrong = sum(1 for rec in wrong_samples if rec["is_truncated"])
+    n_nt_wrong = len(wrong_samples) - n_trunc_wrong
+    lines.extend(
+        [
+            "",
+            f"## 4. Rà soát mẫu sai trên `bf16__{audit_drafter}__math_en` (tổng {len(wrong_samples)} mẫu: `non-trunc={n_nt_wrong}`, `trunc={n_trunc_wrong}`)",
+            "",
+        ]
+    )
+    if not wrong_samples:
+        lines.append("*(Không có mẫu sai nào.)*")
+    else:
+        raw_map = en_raw_by_drafter[audit_drafter]
+        for rec in wrong_samples[:max_audit_examples]:
+            sid = rec["sample_id"]
+            out_text = str(raw_map.get(sid, {}).get("output_text") or "")
+            extracted, method = extract_final_answer_with_method(out_text)
+            tail = _nfc(out_text).strip()
+            if len(tail) > 260:
+                tail = "..." + tail[-260:]
+            tail_single = " ".join(tail.splitlines())
+            q_preview = _nfc(str(en_dataset_by_id.get(sid, {}).get("question") or ""))
+            if len(q_preview) > 180:
+                q_preview = q_preview[:180] + "..."
+            lines.append(
+                f"- **`{sid}`** — GT=`{rec['ground_truth_num']}`, Pred=`{extracted}` "
+                f"(`method={method}`, `is_truncated={rec['is_truncated']}`, `has_cjk={rec['has_cjk']}`, `has_rep_loop={rec['has_rep_loop']}`)"
+            )
+            lines.append(f"  - Đề bài: {q_preview}")
+            lines.append(f"  - Cuối `output_text`: `{tail_single}`")
+    lines.append("")
+
+    write_math_summary_csv(eval_dir / "math_en_eval_summary.csv", all_summaries)
+    write_per_sample_jsonl(eval_dir / "math_en_eval_per_sample.jsonl", all_per_sample)
+    _write_text_lf(eval_dir / "math_en_control_report.md", "\n".join(lines))
+
+    return {
+        "n_configs": len(all_summaries),
+        "n_per_sample": len(all_per_sample),
+    }
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Run TV4 Week 3 evaluations (Part 3A Quant Exact Match & Part 3B Math)."
+        description="Run TV4 Week 3 evaluations (Part 3A Quant Exact Match, Part 3B Math, & MGSM-EN-64)."
     )
     parser.add_argument(
         "--phase",
-        choices=("exact", "math", "all"),
+        choices=("exact", "math", "math_en", "all"),
         default="all",
-        help="Evaluation phase to execute (default: all).",
+        help="Evaluation phase to execute (default: all = exact + math).",
     )
     parser.add_argument(
         "--raw-dir",
@@ -669,6 +945,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("results/eval"),
         help="Output directory for evaluation summaries and audit reports.",
+    )
+    parser.add_argument(
+        "--system-summary-csv",
+        type=Path,
+        default=Path("results/system_summary.csv"),
+        help="Optional system_summary.csv for TPOT/speedup enrichment in math_en report.",
     )
     parser.add_argument(
         "--max-audit-examples",
@@ -708,6 +990,16 @@ def main(argv: list[str] | None = None) -> int:
                     allow_missing=args.allow_missing,
                 )
                 print(f"[week3_math] OK: {res}")
+            elif phase == "math_en":
+                res = run_mgsm_en_control_eval(
+                    raw_dir=args.raw_dir,
+                    frozen_dir=args.frozen_dir,
+                    eval_dir=args.eval_dir,
+                    system_summary_csv=args.system_summary_csv,
+                    max_audit_examples=args.max_audit_examples,
+                    allow_missing=args.allow_missing,
+                )
+                print(f"[week3_math_en] OK: {res}")
     except (FileNotFoundError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
