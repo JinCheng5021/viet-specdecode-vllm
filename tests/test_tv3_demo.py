@@ -23,6 +23,7 @@ def test_build_payload_disables_thinking_by_default() -> None:
         max_tokens=384,
     )
     assert payload["stream"] is True
+    assert payload["stream_options"] == {"include_usage": True}
     assert payload["chat_template_kwargs"] == {"enable_thinking": False}
     assert payload["messages"][0]["role"] == "system"
     assert payload["messages"][1]["role"] == "user"
@@ -42,8 +43,11 @@ def test_dashboard_reads_real_step1_csvs_and_ignores_dry_run() -> None:
     csv_names = {p.name for p in csvs}
     expected = {
         "system_summary.csv",
+        "step_breakdown.csv",
+        "hw_bottleneck.csv",
         "exact_match_summary.csv",
         "math_eval_summary.csv",
+        "math_en_eval_summary.csv",
         "sum_rouge_summary.csv",
         "sum_judge_summary.csv",
         "vn_fertility_summary.csv",
@@ -67,20 +71,42 @@ def test_dashboard_reads_real_step1_csvs_and_ignores_dry_run() -> None:
     assert "sum_judge" in highlights
 
 
-def test_group_plot_files_and_captions(tmp_path: Path) -> None:
-    fake_plots = [
-        tmp_path / "step1_tpot_speedup_b1_b8.png",
-        tmp_path / "step2_quant_headroom.png",
-        tmp_path / "pareto_frontier.png",
-    ]
-    for p in fake_plots:
-        p.write_bytes(b"")
+def test_real_figures_and_all_14_plot_labels(tmp_path: Path) -> None:
+    # Kiểm tra các hình thật đã có sẵn trong results/figures/
+    real_plots = demo_client.collect_plot_files()
+    real_stems = {p.stem for p in real_plots}
+    assert {
+        "step1_tpot_speedup_b1_b8",
+        "step1_throughput_b1_b8",
+        "step1_tau_alpha_greedy_vs_sampling",
+        "step2_batch_scaling_b1_b32",
+        "step2_bk_crossover",
+        "step2_triton_fixed_vs_adaptive",
+        "step2_quant_tpot_throughput",
+        "step2_quant_headroom",
+    }.issubset(real_stems)
+    for p in real_plots:
+        assert p.stat().st_size > 0
+        assert p.stem in demo_client.PLOT_LABELS
 
-    grouped = demo_client.group_plot_files(fake_plots)
+    # Kiểm tra đủ cả 6 hình sắp merge từ nhánh son (Trục 3–4, nsys, Pareto)
+    upcoming = [
+        tmp_path / "step2_cudagraph_vs_eager.png",
+        tmp_path / "step2_context_length_1k_16k.png",
+        tmp_path / "step2_mgsm_en_vs_vi.png",
+        tmp_path / "nsys_step_breakdown.png",
+        tmp_path / "nsys_hw_bottleneck.png",
+        tmp_path / "step3_pareto_frontier.png",
+    ]
+    for p in upcoming:
+        p.write_bytes(b"png")
+        assert p.stem in demo_client.PLOT_LABELS
+
+    grouped = demo_client.group_plot_files(real_plots + upcoming)
     assert "Bước 1 — So sánh 4 thế hệ Drafter" in grouped
     assert "Bước 2 — Tối ưu hệ thống & Profiling GPU (nsys)" in grouped
     assert "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng" in grouped
-    assert "So sánh TPOT" in demo_client.plot_caption(fake_plots[0])
+    assert "Đường biên Pareto" in demo_client.plot_caption(upcoming[-1])
 
 
 def test_mock_server_streaming_and_no_think_block() -> None:

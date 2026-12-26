@@ -11,11 +11,11 @@
 
 | Cột hiển thị | Vai trò | Port đề xuất | Cấu hình chạy vLLM |
 | :--- | :--- | :---: | :--- |
-| **Cột trái (Baseline)** | Mốc gốc không nén, không Drafter | `8001` | `Qwen/Qwen3-8B` (`BF16`, `FLASH_ATTN`, `--disable-prefix-caching`) |
-| **Cột phải (Optimized)** | Cấu hình Speculative Decoding tối ưu | `8002` | `Qwen/Qwen3-8B` (hoặc bản Quant thắng đường biên Pareto từ Bước 2/3) + **`DSpark`** (`deepseek-ai/dspark_qwen3_8b_block7`, `K=7` hoặc Adaptive) |
+| **Cột trái (Baseline)** | Mốc gốc không nén, không Drafter | `8001` | `Qwen/Qwen3-8B` (`BF16`, `FLASH_ATTN`, `--disable-prefix-caching`, `--enable-per-request-metrics`) |
+| **Cột phải (Optimized)** | Cấu hình Speculative Decoding tối ưu | `8002` | `nytopop/Qwen3-8B.w8a8` (hoặc `BF16`) + **`DSpark`** (`deepseek-ai/dspark_qwen3_8b_block7`, `K=7`, `--enable-per-request-metrics`) |
 
 **Kiểm tra nhanh trước khi bấm quay:**
-1. Mở `streamlit run demo_app/app.py` (port-forward `8501` về máy quay).
+1. Mở `streamlit run demo_app/app.py` (port-forward `8501` về máy quay; bản mới đã đọc số token thật từ `stream_options.include_usage` và `mean_itl_ms` của vLLM).
 2. Điền 2 URL `http://127.0.0.1:8001` và `http://127.0.0.1:8002` ở sidebar, bấm **"Kiểm tra kết nối 2 server"** đảm bảo cả hai báo `OK`.
 3. Chạy nháp 1 lần (warm-up) trước khi quay thật để loại bỏ độ trễ khởi động CUDA Graph lần đầu.
 
