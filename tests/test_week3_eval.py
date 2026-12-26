@@ -289,6 +289,114 @@ def test_week3_math_eval_7_configs_end_to_end(tmp_path: Path):
     assert "primary_prefix=250" in audit_text
 
 
+def test_mgsm_en_control_eval_4_configs_end_to_end(tmp_path: Path):
+    raw_dir = tmp_path / "raw"
+    eval_dir = tmp_path / "eval"
+    en_rows = _load_frozen("global_mgsm_en_sweep64.jsonl")
+    vi_rows = _load_frozen("global_mgsm_vi_250.jsonl")
+    assert len(en_rows) == 64
+
+    en_configs = [
+        ("base", "k0", None),
+        ("small06b", "k5", 4.13),
+        ("eagle3", "k5", 3.53),
+        ("dspark", "k7", 4.19),
+    ]
+    for drafter, k_mode, tau in en_configs:
+        en_cid = f"bf16__{drafter}__{k_mode}__b1__ctxstd__cg__t0__math_en"
+        en_records = []
+        for idx, row in enumerate(en_rows):
+            sid = row["sample_id"]
+            gt = row["ground_truth_num"]
+            if idx < 3:
+                out_text = "<think>Thinking too long..."
+                finish = "length"
+                comp_tok = 2048
+                tok_ids = [1, 2, 3]
+            else:
+                out_text = f"<think>Done.</think>\nFinal Answer: {gt}"
+                finish = "stop"
+                comp_tok = 900
+                tok_ids = [10, 20, 30] if drafter == "base" else [10, 99, 30]
+            en_records.append(
+                {
+                    "req_uid": f"{sid}__r0",
+                    "sample_id": sid,
+                    "repeat_idx": 0,
+                    "in_sweep64": True,
+                    "config_id": en_cid,
+                    "output_text": out_text,
+                    "output_token_ids": tok_ids,
+                    "finish_reason": finish,
+                    "completion_tokens": comp_tok,
+                    "mean_acceptance_length": tau,
+                    "acceptance_rate": 0.5 if tau is not None else None,
+                }
+            )
+        _write_raw_gz(raw_dir / f"{en_cid}.jsonl.gz", en_records)
+
+        # Also populate paired VI runs for Section 2 comparison
+        vi_cid = f"bf16__{drafter}__{k_mode}__b1__ctxstd__cg__t0__math"
+        _write_raw_gz(
+            raw_dir / f"{vi_cid}.jsonl.gz",
+            [
+                {
+                    "req_uid": f"{r['sample_id']}__r0",
+                    "sample_id": r["sample_id"],
+                    "repeat_idx": 0,
+                    "in_sweep64": bool(r["in_sweep64"]),
+                    "config_id": vi_cid,
+                    "output_text": f"Đáp án cuối cùng: {r['ground_truth_num']}",
+                    "output_token_ids": [5, 6, 7],
+                    "finish_reason": "stop",
+                    "completion_tokens": 800,
+                    "mean_acceptance_length": (tau - 0.3) if tau is not None else None,
+                }
+                for r in vi_rows
+            ],
+        )
+
+    rc = run_week3_main(
+        [
+            "--phase",
+            "math_en",
+            "--raw-dir",
+            str(raw_dir),
+            "--frozen-dir",
+            str(FROZEN_DIR),
+            "--eval-dir",
+            str(eval_dir),
+        ]
+    )
+    assert rc == 0
+
+    summary_csv = eval_dir / "math_en_eval_summary.csv"
+    per_sample_jsonl = eval_dir / "math_en_eval_per_sample.jsonl"
+    report_md = eval_dir / "math_en_control_report.md"
+    for p in (summary_csv, per_sample_jsonl, report_md):
+        assert p.exists()
+        assert b"\r\n" not in p.read_bytes()
+
+    with summary_csv.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        assert reader.fieldnames == list(MATH_SUMMARY_COLUMNS)
+        rows = list(reader)
+    assert len(rows) == 4
+    assert all(int(r["n_samples"]) == 64 for r in rows)
+    assert all(float(r["pass_at_1_pct"]) == pytest.approx(61 / 64 * 100.0) for r in rows)
+
+    loaded_ps = [
+        json.loads(line) for line in per_sample_jsonl.read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(loaded_ps) == 256
+
+    report_text = report_md.read_text(encoding="utf-8")
+    assert "Đối chiếu cặp trên đúng cùng 64 `sample_id`" in report_text
+    assert "Kiểm chứng bảo toàn Exact Match trên `MGSM-EN-64`" in report_text
+    assert "100.00" in report_text
+    assert "primary_prefix=61" in report_text
+
+
 def test_week3_missing_raw_files_fails_cleanly(tmp_path: Path):
     raw_dir = tmp_path / "empty_raw"
     raw_dir.mkdir(parents=True, exist_ok=True)

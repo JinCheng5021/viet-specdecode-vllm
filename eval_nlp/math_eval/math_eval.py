@@ -45,12 +45,12 @@ NUM_CANDIDATE_RE = re.compile(
 )
 
 PRIMARY_PREFIX_RE = re.compile(
-    r"(?:\*{1,2}|_{1,2})?\s*đáp\s*án\s*cuối\s*cùng\s*(?:\*{1,2}|_{1,2})?\s*:?\s*(?:\*{1,2}|_{1,2})?\s*(.+)",
+    r"(?:\*{1,2}|_{1,2})?\s*(?:đáp\s*án\s*cuối\s*cùng|final\s*answer)\s*(?:\*{1,2}|_{1,2})?\s*:?\s*(?:\*{1,2}|_{1,2})?\s*(.+)",
     flags=re.IGNORECASE,
 )
 HASH_PREFIX_RE = re.compile(r"####\s*(.+)")
 SECONDARY_PREFIX_RE = re.compile(
-    r"(?:\*{1,2}|_{1,2})?\s*(?:đáp\s*án|kết\s*quả)\s*(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.+)",
+    r"(?:\*{1,2}|_{1,2})?\s*(?:đáp\s*án|kết\s*quả|answer)\s*(?:\*{1,2}|_{1,2})?\s*:\s*(?:\*{1,2}|_{1,2})?\s*(.+)",
     flags=re.IGNORECASE,
 )
 
