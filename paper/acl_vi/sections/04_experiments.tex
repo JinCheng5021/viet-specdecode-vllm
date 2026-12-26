@@ -85,3 +85,125 @@ Toán & Tỷ lệ tách subword & 0,032 & $-0,009$ & $-0,002$ & 0,013 \\
 % Mốc chuẩn BF16 baseline Bước 3B (n=300 XL-Sum, B=1, T=0):
 % - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.
 % - Gemini Judge (gemini-3.5-flash-lite): faithfulness=4.8267, coverage=4.9467, naturalness=4.9900, overall=4.9211.
+
+\subsection{Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU}
+% Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.
+
+\subsection{Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng}
+
+\paragraph{Kiểm chứng bảo toàn theo các mức độ chính xác (Phần 3A).}
+Dù giải mã suy đoán bảo toàn phân phối về mặt lý thuyết ở chế độ tham lam
+($T{=}0$) \citep{leviathan2023fast}, bước kiểm chứng song song của mô hình đích
+thay đổi chiều nhân ma trận từ $M{=}1$ (GEMV) sang $M{=}K{+}1$ (GEMM), làm phát
+sinh sai khác tích lũy dấu phẩy động hoặc số nguyên ở mức kernel GPU.
+Bảng~\ref{tab:lossless_exact_match} tổng hợp kết quả so khớp cấp token trực tiếp
+bằng ID \texttt{vllm\_api} trên đủ 16 cặp với mốc \texttt{Target-only} cùng độ
+chính xác: bản đầy đủ \texttt{BF16} ($n{=}300$ \texttt{XL-Sum}
+\citep{hasan2021xlsum}; $n{=}250$ \texttt{Global-MGSM} \citep{shi2022mgsm}) và
+tập con \texttt{sweep64} ($n{=}64$ mỗi tác vụ) cho \texttt{W4A16} và
+\texttt{W8A8}. Điểm then chốt là trên mọi mức nén đều ghi nhận \textbf{0} mẫu
+lệch tại vị trí token 0 (xác nhận đầu ra prefill giống hệt nhau) và tất cả các
+bộ drafter trùng khớp nhau \textbf{100,00\%} từng token (cả bốn drafter
+\texttt{BF16} trên tập đầy đủ, và cặp \texttt{DSpark} so với
+\texttt{Qwen3-0.6B} trên \texttt{W4A16} và \texttt{W8A8} \texttt{sweep64}). Bằng
+chứng này khẳng định sai khác chỉ bắt nguồn từ phép tính số học của kernel kiểm
+chứng mô hình đích chứ không phụ thuộc vào kiến trúc drafter.
+
+Do nhân \texttt{W4A16} Marlin \citep{frantar2024marlin} tích lũy ở FP16/BF16,
+\texttt{W4A16} tái lập sát đặc điểm sai khác của \texttt{BF16} (48,44\% so với
+48,67\% Seq EM trên tóm tắt; vị trí lệch trung vị 77 so với 86). Ngược lại, nhân
+\texttt{W8A8} INT8 \citep{xiao2023smoothquant} nhạy hơn giữa $M{=}1$ và
+$M{=}K{+}1$, làm Seq EM giảm về 0,00\% (vị trí lệch trung vị 22 trên tóm tắt và
+43 trên toán). Tuy nhiên, ngữ nghĩa bài toán vẫn được bảo toàn trên các lời giải
+không bị cắt cụt: không có đáp án nào bị đảo trên cả 221 cặp \texttt{BF16}
+(0/221) và 53 cặp \texttt{W8A8} (0/53); chỉ có 2/56 cặp \texttt{W4A16} đổi đáp
+án nhưng bù trừ nhau nên Pass@1 trên \texttt{sweep64} vẫn giữ nguyên 82,81\% ở
+cả \texttt{base} và \texttt{DSpark}.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Mức nén (N)} & \textbf{Tác vụ} & \textbf{Seq EM} & \textbf{Tok M.} & \textbf{Med Div} & \textbf{Flip} \\
+\midrule
+\texttt{BF16} (300) & \texttt{XL-Sum} & 48,67\% & 77,22\% & 86,0 & N/A \\
+\texttt{BF16} (250) & \texttt{G-MGSM} & 14,00\% & 31,12\% & 148,0 & 0/221 \\
+\midrule
+\texttt{W4A16} (64) & \texttt{XL-Sum} & 48,44\% & 76,18\% & 77,0 & N/A \\
+\texttt{W4A16} (64) & \texttt{G-MGSM} & 12,50\% & 28,91\% & 162,0 & 2/56 \\
+\midrule
+\texttt{W8A8} (64) & \texttt{XL-Sum} & 0,00\% & 26,04\% & 22,0 & N/A \\
+\texttt{W8A8} (64) & \texttt{G-MGSM} & 0,00\% & 10,58\% & 43,0 & 0/53 \\
+\bottomrule
+\end{tabular}
+\caption{Kiểm chứng bảo toàn Phần 3A so với mốc \texttt{Target-only} cùng độ chính xác ở $B{=}1, T{=}0$ (ID \texttt{vllm\_api}). Seq EM liên drafter đạt 100,00\% trên mọi mức nén và tác vụ, với 0 mẫu lệch ở vị trí 0. Cột \textbf{Flip} đếm số cặp toán không cắt cụt bị đổi đáp án cuối.}
+\label{tab:lossless_exact_match}
+\end{table}
+
+\paragraph{Chất lượng Giải toán tiếng Việt và Phân tích lỗi (Phần 3B).}
+Bảng~\ref{tab:math_eval_quant} trình bày độ chính xác và tỷ lệ lỗi trên trọn bộ
+250 mẫu \texttt{Global-MGSM} qua ba mức lượng tử hóa. Cả bốn drafter
+\texttt{BF16} cùng đạt 87,20\% Pass@1 ($-1,60$ điểm~\%; mốc \texttt{BF16 Base}
+đạt 88,80\%) với 0,00\% rò rỉ chữ Hán và 0,40\% lặp vòng; kiểm tra đối cặp xác
+nhận \textbf{0} mẫu suy giảm không cắt cụt, vì cả 8 câu \texttt{BF16 Base} làm
+đúng nhưng \texttt{BF16 + DSpark} làm sai đều chạm ngưỡng cắt cụt
+\texttt{max\_tokens=2048}. Khi ghép \texttt{DSpark} với \texttt{W8A8}, tốc độ
+giải mã tăng từ 75,2 lên 281,6 tok/s ($3,75\times$ so với \texttt{BF16 Base})
+trong khi vẫn giữ 88,00\% Pass@1 ($-0,80$ điểm~\% so với \texttt{BF16 Base},
+$+0,80$ điểm~\% so với \texttt{BF16 + DSpark}), 0,00\% chữ Hán, 0,00\% lặp vòng
+và \textbf{0} mẫu suy giảm lập luận không cắt cụt so với \texttt{BF16 Base}
+(cả 10 lỗi không cắt cụt của \texttt{W8A8 + DSpark} đều đã sai ở
+\texttt{BF16 Base} hoặc \texttt{BF16 + DSpark}).
+
+Việc đẩy tốc độ lên mức cao nhất 372,6 tok/s ($4,96\times$ so với
+\texttt{BF16 Base}) với \texttt{W4A16 + DSpark} làm Pass@1 giảm xuống 85,60\%
+($-3,20$ điểm~\%). Rà soát thủ công xác nhận bộ trích xuất đạt độ chính xác
+100\% trên mọi mẫu không cắt cụt (qua nhánh \texttt{primary\_prefix}) và cô lập
+được \textbf{6 ca suy giảm lập luận không cắt cụt thực thụ} do nén trọng số
+4-bit (\texttt{mgsm\_0048}, \texttt{mgsm\_0065}, \texttt{mgsm\_0115},
+\texttt{mgsm\_0162}, \texttt{mgsm\_0164}, \texttt{mgsm\_0223}), song song với 6
+câu hồi phục từ nhóm cắt cụt của \texttt{BF16 Base}. Sáu ca suy giảm này xuất
+phát từ bỏ sót đại lượng phụ trong bài toán nhiều thực thể, trượt bất đẳng thức
+biên ($50D < 300$ bị lấy thành $5$ thay vì giải $50D = 300$), và thỉnh thoảng
+rò rỉ thẻ giữ chỗ nguyên văn từ mẫu prompt, trong khi cắt cụt
+\texttt{max\_tokens=2048} vẫn là nguyên nhân lỗi lớn nhất ở cả ba mức nén
+(7,60\%--9,60\%).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{tok/s} & \textbf{Pass@1} & \textbf{CJK} & \textbf{Rep} & \textbf{Trunc} & \textbf{Tok} \\
+\midrule
+\texttt{BF16 Base} & 75,2 & 88,80\% & 0,00\% & 0,40\% & 8,00\% & 789,5 \\
+\texttt{BF16 + DSpark} & 223,6 & 87,20\% & 0,00\% & 0,40\% & 9,60\% & 790,9 \\
+\texttt{W8A8 + DSpark} & 281,6 & 88,00\% & 0,00\% & 0,00\% & 8,00\% & 777,4 \\
+\texttt{W4A16 + DSpark} & 372,6 & 85,60\% & 0,00\% & 0,00\% & 7,60\% & 828,8 \\
+\bottomrule
+\end{tabular}
+\caption{Đánh giá giải toán Phần 3B trên toàn tập \texttt{Global-MGSM} ($n{=}250$, $B{=}1, T{=}0$). Tốc độ tính bằng $1000/\text{pr\_tpot\_mean\_ms}$. Cả bốn drafter \texttt{BF16} có kết quả trùng khớp với \texttt{BF16 + DSpark}.}
+\label{tab:math_eval_quant}
+\end{table}
+
+\paragraph{Đối chứng chéo ngôn ngữ tiếng Anh (\texttt{MGSM-EN-64}).}
+Để tách biệt ảnh hưởng riêng của tiếng Việt khỏi năng lực suy luận tổng quát của
+mô hình, chúng tôi đánh giá thêm bốn cấu hình \texttt{BF16} (\texttt{base},
+\texttt{Qwen3-0.6B}, \texttt{EAGLE-3} và \texttt{DSpark}) trên đúng cùng 64 bài
+toán \texttt{Global-MGSM} \citep{shi2022mgsm} bằng tiếng Anh
+(\texttt{global\_mgsm\_en\_sweep64}, $B{=}1, T{=}0$,
+\texttt{enable\_thinking=true}). Với tiền tố chuẩn tiếng Anh
+(\texttt{Final Answer: <number>}), cả bốn cấu hình đều đạt \textbf{95,31\%}
+Pass@1 (61/64, 0 lỗi không cắt cụt, 0,00\% chữ Hán, 0,00\% lặp vòng và 4,69\%
+cắt cụt), so với 90,62\% (\texttt{base}) và 85,94\% (các drafter; 12,50\% cắt
+cụt) trên cùng tập con 64 câu tiếng Việt. Kiểm chứng bảo toàn trên
+\texttt{math\_en} phản ánh đúng quy luật ở tiếng Việt: ba bộ drafter trùng nhau
+100,00\%, đạt 12,50\% Seq EM (26,93\% khớp token, vị trí lệch trung vị 162,5) so
+với \texttt{bf16\_\_base}, và \textbf{0} mẫu đổi đáp án trên cả 60 cặp không cắt
+cụt (0/60). Đáng chú ý, tiếng Anh làm tăng độ dài chấp nhận $\tau$ và hệ số tăng
+tốc ở hai drafter dùng biểu diễn ẩn---\texttt{EAGLE-3} ($3,14 \to 3,53$,
+$+0,39$; tăng tốc $2,08\times \to 2,35\times$) và \texttt{DSpark}
+($3,77 \to 4,19$, $+0,41$; $2,98\times \to 3,32\times$)---trong khi mô hình nhỏ
+tiền huấn luyện đa ngữ \texttt{Qwen3-0.6B} gần như bất biến theo ngôn ngữ
+($4,08 \to 4,13$, $+0,05$; $2,16\times \to 2,15\times$).

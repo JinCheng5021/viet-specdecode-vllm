@@ -185,6 +185,29 @@ truncation remains the dominant error source across all precisions (7.60\%--9.60
 \label{tab:math_eval_quant}
 \end{table}
 
+\paragraph{English Cross-Lingual Control (\texttt{MGSM-EN-64}).}
+To isolate Vietnamese-specific effects from general reasoning capacity, we
+evaluate four \texttt{BF16} configurations (\texttt{base},
+\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, and \texttt{DSpark}) on the exact same
+64 \texttt{Global-MGSM} \citep{shi2022mgsm} problems in English
+(\texttt{global\_mgsm\_en\_sweep64}, $B{=}1, T{=}0$,
+\texttt{enable\_thinking=true}). Using the standardized English prefix
+(\texttt{Final Answer: <number>}), all four configurations achieve identical
+\textbf{95.31\%} Pass@1 (61/64, 0 non-truncated errors, 0.00\% CJK leakage,
+0.00\% repetition loops, and 4.69\% truncation), compared with 90.62\%
+(\texttt{base}) and 85.94\% (drafters; 12.50\% truncation) on the paired
+Vietnamese 64-sample subset. On exact-match verification, \texttt{math\_en}
+mirrors Vietnamese: all three speculative drafters are 100.00\% token-identical
+to one another, achieve 12.50\% sequence EM (26.93\% token match, median first
+divergence 162.5) against \texttt{bf16\_\_base}, and produce \textbf{zero}
+answer-changing flips across all 60 non-truncated pairs (0/60). Notably,
+English boosts acceptance length $\tau$ and speedup on the two hidden-state
+drafters---\texttt{EAGLE-3} ($3.14 \to 3.53$, $+0.39$; speedup
+$2.08\times \to 2.35\times$) and \texttt{DSpark} ($3.77 \to 4.19$, $+0.41$;
+$2.98\times \to 3.32\times$)---whereas multilingual-pretrained
+\texttt{Qwen3-0.6B} remains nearly language-invariant ($4.08 \to 4.13$,
+$+0.05$; $2.16\times \to 2.15\times$).
+
 % Tín điền kết quả Lossless & Pass@1/lỗi Toán + Hoàng điền ROUGE, Gemini Judge & đường biên Pareto.
 % Mốc chuẩn BF16 baseline (n=300 XL-Sum, B=1, T=0):
 % - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.
