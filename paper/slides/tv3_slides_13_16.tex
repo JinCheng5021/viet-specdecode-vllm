@@ -1,0 +1,172 @@
+% !TeX program = xelatex
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array}
+
+\definecolor{PrimaryNavy}{HTML}{1B365D}
+\definecolor{AccentTeal}{HTML}{00796B}
+\definecolor{HighlightOrange}{HTML}{D55E00}
+\definecolor{SoftBg}{HTML}{F4F6F9}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{structure}{fg=PrimaryNavy}
+\setbeamercolor{frametitle}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block body}{bg=SoftBg}
+\setbeamercolor{item}{fg=AccentTeal}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title[Speculative Decoding tiếng Việt (TV3)]{Đánh giá Drafter và Tối ưu Speculative Decoding\\cho Tóm tắt \& Suy luận tiếng Việt trên Qwen3-8B}
+\subtitle{Phần trình bày TV3 (Slides 13--16): Kiểm chứng Quantization, Web Demo \& Đóng gói}
+\author{Thành \and Sơn \and \textbf{Quang (TV3)} \and Tín \and Hoàng}
+\institute{Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) --- 1x NVIDIA A100-PCIE-40GB, vLLM}
+\date{Tháng 12/2026}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 13: Kiểm chứng Quantization & Ràng buộc lm_head BF16
+% -----------------------------------------------------------------------------
+\begin{frame}{Kiểm chứng Quantization \& Ràng buộc \texttt{lm\_head} BF16}
+  \small
+  Xác minh tự động \texttt{config.json} trên HuggingFace qua \texttt{configs/serving/quant\_check.py}:
+  \vspace{0.25em}
+  \begin{table}
+    \centering
+    \footnotesize
+    \begin{tabular}{@{}lllccc@{}}
+      \toprule
+      \textbf{Nhóm} & \textbf{Checkpoint HuggingFace} & \textbf{Chuẩn nén} & \textbf{Dtype} & \textbf{\texttt{lm\_head} BF16} & \textbf{Kết luận} \\
+      \midrule
+      \textbf{BF16} & \texttt{Qwen/Qwen3-8B} & Native (không nén) & \texttt{bf16} & Native & \textbf{GO} \\
+      \textbf{W4A16} & \texttt{RedHatAI/Qwen3-8B-quantized.w4a16} & \texttt{compressed-tensors} (g=128) & \texttt{bf16} & \textbf{Có (\texttt{ignore})} & \textbf{GO (Marlin)} \\
+      \textbf{AWQ} & \texttt{Qwen/Qwen3-8B-AWQ} & \texttt{awq} (g=128) & \texttt{fp16} & \textcolor{HighlightOrange}{\textbf{Không}} & \textcolor{HighlightOrange}{\textbf{NO-GO}} \\
+      \textbf{W8A8} & \texttt{nytopop/Qwen3-8B.w8a8} & \texttt{compressed-tensors} (INT8) & \texttt{bf16} & \textbf{Có (\texttt{ignore})} & \textbf{GO (INT8 TC)} \\
+      \textbf{Drafter} & \texttt{Small06B}, \texttt{EAGLE-3}, \texttt{DFlash}, \texttt{DSpark} & Native (giữ nguyên BF16) & \texttt{bf16} & Native & \textbf{GO (4/4)} \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+
+  \vspace{0.2em}
+  \begin{itemize}
+    \item \textbf{Tại sao bắt buộc giữ \texttt{lm\_head} ở BF16?} Lớp chiếu cuối quyết định phân phối xác suất trên toàn bộ từ vựng; nén lớp này làm méo phân phối đầu ra và giảm độ tương thích với Drafter BF16 ở bước \emph{Rejection Sampling}.
+    \item \textbf{Giá trị kiểm tra sớm:} Loại ngay \texttt{Qwen3-8B-AWQ} (thiếu \texttt{lm\_head} trong danh sách bỏ qua \& lệch \texttt{fp16}), đồng bộ toàn bộ thí nghiệm nén trên chuẩn \texttt{compressed-tensors} + \texttt{bfloat16}.
+  \end{itemize}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 14: Tương tác Quantization x Speculative Decoding
+% -----------------------------------------------------------------------------
+\begin{frame}{Tương tác Quantization $\times$ Speculative Decoding trên A100}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \footnotesize
+      \begin{table}
+        \centering
+        \begin{tabular}{@{}lcccc@{}}
+          \toprule
+          \textbf{Cấu hình (Toán)} & \textbf{$B{=}1$} & \textbf{$B{=}8$} & \textbf{$B{=}32$} & \textbf{Pass@1} \\
+          \midrule
+          \texttt{BF16 Base} & 75,1 & 566,6 & 1.815,7 & \textbf{88,8\%} \\
+          \texttt{BF16+DSpark} & 229,6 (2,94$\times$) & 1.444,3 & 2.773,9 (1,54$\times$) & 87,2\% \\
+          \texttt{W8A8+DSpark} & 291,5 (2,62$\times$) & 1.720,8 & \textbf{3.453,6 (1,48$\times$)} & \textbf{88,0\%} \\
+          \texttt{W4A16+DSpark} & \textbf{371,5} (2,26$\times$) & 1.625,6 & 2.509,2 (\textcolor{HighlightOrange}{0,94$\times$}) & 85,6\% \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+      \vspace{0.2em}
+      \begin{itemize}
+        \item \textbf{Thu hẹp Speedup Headroom (\texttt{W4A16}):} Target 4-bit đã nhanh sẵn $2{,}1\times$ nên dư địa tăng tốc của \texttt{DSpark} co từ $2{,}94\times \to 2{,}26\times$ ở $B{=}1$, và \textbf{gãy $< 1\times$ ($0{,}94\times$) ở $B{=}32$}.
+        \item \textbf{\texttt{W8A8+DSpark} cân bằng tốt nhất:} Khai thác INT8 Tensor Core đạt đỉnh \textbf{3.453,6 tok/s} ở $B{=}32$ và giữ \textbf{88,0\%} Pass@1 (0 hồi quy).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \vspace{0.4em}
+      \includegraphics[width=\textwidth]{../../results/figures/step2_quant_headroom.pdf}
+      \vspace{0.2em}
+      {\scriptsize Thu hẹp dư địa tăng tốc khi ghép Quantization + Speculative Decoding trên A100-40GB.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 15: Hệ thống Web Demo song song (demo_app/)
+% -----------------------------------------------------------------------------
+\begin{frame}{Hệ thống Web Demo song song (\texttt{demo\_app/})}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Tab 1: So sánh Streaming song song}
+        \small
+        \begin{itemize}
+          \item Gọi bất đồng bộ \texttt{asyncio} + \texttt{httpx} đồng thời tới 2 server vLLM (\textbf{Baseline BF16} vs.\ \textbf{Optimized}).
+          \item Nạp trực tiếp mẫu đóng băng (\texttt{data/frozen/}) và prompt YAML chuẩn, truyền tường minh \texttt{enable\_thinking: False}.
+          \item \textbf{Đo chuẩn trên vLLM thật:} Đọc \texttt{usage.completion\_tokens}, \texttt{mean\_itl\_ms} và hiệu số Prometheus \texttt{/metrics} hiển thị live đủ \textbf{6 chỉ số}: \texttt{TTFT}, \texttt{TPOT}, \texttt{tok/s}, \texttt{Tổng thời gian}, \texttt{Speedup} và $\tau$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Tab 2: Dashboard \& Mock Server}
+        \small
+        \begin{itemize}
+          \item \textbf{Chạy độc lập không cần GPU:} \texttt{mock\_server.py} mở 2 cổng \texttt{8001}/\texttt{8002} giả lập SSE streaming \& Prometheus (5/5 test \texttt{pytest} pass).
+          \item \textbf{Tab 2 tự động nạp dữ liệu thật:} Hiển thị KPI Bước 1, phân nhóm toàn bộ 14 ảnh \texttt{.png} (Bước 1, Bước 2/\texttt{nsys}, Pareto) và các bảng CSV trong \texttt{results/} + \texttt{profiling/}.
+          \item \textbf{Cắm là chạy trên A100:} Chỉ đổi 2 URL server ở sidebar để quay video live.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 16: Đóng gói Repo, Tái lập & Video Demo 2-3 phút
+% -----------------------------------------------------------------------------
+\begin{frame}{Đóng gói Repo, Tái lập thí nghiệm \& Video Demo}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Đóng gói mã nguồn \& Báo cáo ACL}
+        \small
+        \begin{itemize}
+          \item \textbf{Môi trường \texttt{uv} + \texttt{pyproject.toml}:} Tách extras theo vai trò và tích hợp plugin \texttt{plugins/vllm\_deepspec\_eagle3}.
+          \item \textbf{Hợp đồng dữ liệu (\texttt{SCHEMA\_CONTRACT.md}):} Khóa \texttt{config\_id} 8 đoạn, chuẩn UTF-8/LF/NFC, bộ kiểm thử \texttt{pytest} cho cả 5 thành viên.
+          \item \textbf{Khung báo cáo ACL song ngữ:} \texttt{paper/acl\_en/} \& \texttt{paper/acl\_vi/} chia 6 section độc lập, \texttt{custom.bib} chuẩn hóa, giới hạn $\le 10$ trang.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Kịch bản Video Demo Live A100 (2 phút 45 giây)}
+        \footnotesize
+        \begin{tabular}{@{}cl@{}}
+          \toprule
+          \textbf{Mốc} & \textbf{Nội dung trình diễn} \\
+          \midrule
+          \texttt{0:00--0:25} & Giới thiệu \& check \texttt{/health} 2 server A100 \\
+          \texttt{0:25--1:05} & Live Tóm tắt (\texttt{xlsum\_0004}): so sánh TPOT \\
+          \texttt{1:05--1:55} & Live Toán (\texttt{mgsm\_0006}): tăng tốc $\sim 2{,}6\text{--}3{,}0\times$ \\
+          \texttt{1:55--2:45} & Tab 2: Biểu đồ 4 Drafter, \texttt{nsys} \& Pareto \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.35em}
+        \begin{itemize}
+          \item Kịch bản chi tiết \& lời thoại chốt tại \texttt{demo\_app/video\_script.md}.
+          \item Quay live Full HD trên A100, hậu kỳ ghép thuyết minh \& phụ đề chuẩn thuật ngữ.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
