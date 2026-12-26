@@ -761,6 +761,19 @@ def run_mgsm_en_control_eval(
     vi_dataset_path = frozen_dir / "global_mgsm_vi_250.jsonl"
     paired_rows: list[str] = []
     if vi_dataset_path.exists():
+        vi_base_tpot_64: float | None = None
+        vi_base_path = discovered.get(("base", "math"))
+        if vi_base_path is not None:
+            vi_base_tpots = [
+                float(r["tpot_ms"])
+                for r in load_jsonl_records(vi_base_path)
+                if int(r.get("repeat_idx", 0)) == 0
+                and r.get("http_status", 200) == 200
+                and str(r["sample_id"]) in en_sample_ids
+                and r.get("tpot_ms") is not None
+            ]
+            if vi_base_tpots:
+                vi_base_tpot_64 = statistics.mean(vi_base_tpots)
         for drafter, _ in selected_paths:
             vi_path = discovered.get((drafter, "math"))
             if vi_path is None:
@@ -797,8 +810,17 @@ def run_mgsm_en_control_eval(
                 if en_st["mean_tau"] is not None and vi_mean_tau is not None
                 else None
             )
+            vi_tpots = [
+                float(r["tpot_ms"])
+                for r in vi_raw_64
+                if r.get("http_status", 200) == 200 and r.get("tpot_ms") is not None
+            ]
+            vi_tpot_64 = statistics.mean(vi_tpots) if vi_tpots else None
             vi_sys = sys_map.get(vi_summ["config_id"], {})
-            vi_spd_str = _fmt_sys_float(vi_sys.get("actual_speedup"), ".2f")
+            if vi_base_tpot_64 is not None and vi_tpot_64 is not None and vi_tpot_64 > 0:
+                vi_spd_str = f"{vi_base_tpot_64 / vi_tpot_64:.2f}"
+            else:
+                vi_spd_str = _fmt_sys_float(vi_sys.get("actual_speedup"), ".2f")
             en_spd_str = _fmt_sys_float(en_st["speedup"], ".2f")
             paired_rows.append(
                 f"| `{drafter}` | {vi_p1:.2f} / **{en_st['pass_at_1_pct']:.2f}** ({delta_p1:+.2f}) | "
