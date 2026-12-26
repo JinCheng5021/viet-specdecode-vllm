@@ -1,0 +1,7 @@
+dataset,segment_type,n_samples,total_words_or_syllables,total_qwen3_tokens,fertility,multi_subword_ratio_pct
+mgsm_vi_64,vi_text,64,3387,4026,1.1887,17.24
+mgsm_vi_64,math_expr_digits,61,207,393,1.8986,56.52
+mgsm_vi_64,overall,64,3594,4419,1.2295,19.5
+mgsm_en_64,vi_text,64,2745,2875,1.0474,3.9
+mgsm_en_64,math_expr_digits,61,206,420,2.0388,60.19
+mgsm_en_64,overall,64,2951,3295,1.1166,7.83

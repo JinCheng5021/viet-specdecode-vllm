@@ -2,3 +2,42 @@
 \label{sec:conclusion}
 
 % Hoàng & Quang chốt phần Kết luận ở đây. Nhớ căn lại hình/bảng sao cho tổng bài tối đa 10 trang ACL.
+
+We present a systematic evaluation of four speculative drafter generations and
+five serving optimization axes for Vietnamese abstractive summarization
+(\texttt{XL-Sum}) and multi-step mathematical reasoning (\texttt{Global-MGSM})
+on \texttt{Qwen/Qwen3-8B} served via vLLM on an NVIDIA A100-40GB GPU.
+Across tasks, generation predictability governs speculative gains: on Step~1
+($B{=}1, T{=}0$), \texttt{DSpark} ($K{=}7$) achieves $2.98\times$ speedup on
+math ($\tau{=}3.80$) and $1.48\times$ on summarization ($\tau{=}1.94$), where
+request-level $\tau$ correlates strongly with extractive density
+($\rho \in [0.611, 0.749]$) on summarization and with reasoning length
+($\rho \in [0.467, 0.512]$) on math. Paired English--Vietnamese evaluation on
+\texttt{MGSM-64} further shows that Vietnamese incurs 34.1\% more input tokens
+and $3.4\times$ higher CoT word fragmentation, reducing hidden-state drafter
+acceptance length by ${\sim}0.4$ tokens compared with English.
+
+At the systems level, batching shifts verification toward compute saturation,
+causing fixed-depth speculative decoding to fall below $1.0\times$ speedup at
+$B{=}32$ on low-$\tau$ summarization; \texttt{DSpark} Adaptive Verification
+over \texttt{TRITON\_ATTN} restores speedups across all batch sizes ($1.03\times$
+on summarization and $1.74\times$ on math at $B{=}32$). Combining quantization
+with \texttt{DSpark} reveals a sharp task-dependent speed--quality Pareto
+frontier provided \texttt{lm\_head} and drafters stay in \texttt{BF16}:
+\texttt{W4A16 + DSpark} delivers the fastest single-request latency
+($2.36\times$ speedup at 177.0~tok/s on summarization with only $-0.09$ ROUGE-L
+and $-0.018$ Gemini Judge drop, and $4.96\times$ on math at 85.60\% Pass@1),
+whereas \texttt{W8A8 + DSpark} achieves the strongest balanced accuracy and
+high-batch throughput (88.00\% math Pass@1 with zero non-truncated regressions,
+3,453.6~tok/s at $B{=}32$, 21.55 ROUGE-1, and an identical 4.921/5 Gemini Judge
+score on summarization).
+% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
+
+\paragraph{Limitations.}
+Our experiments evaluate a single 8B target family (\texttt{Qwen/Qwen3-8B}) on
+one GPU architecture (A100-PCIE-40GB, SM80), and our quality suite uses
+single-judge scoring (\texttt{gemini-3.5-flash-lite}) alongside syllable ROUGE
+on 300-article news summaries where \texttt{BF16} reference outputs already
+approach the 1--5 rubric ceiling (4.921/5). Extending our framework to larger
+MoE targets, multi-GPU tensor parallelism, and human evaluation on longer
+documents remains future work.

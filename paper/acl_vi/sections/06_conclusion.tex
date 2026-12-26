@@ -2,3 +2,41 @@
 \label{sec:conclusion}
 
 % Hoàng & Quang dịch phần Kết luận từ bản tiếng Anh, giữ gọn trong giới hạn 10 trang ACL.
+
+Chúng tôi đã đánh giá có hệ thống bốn thế hệ drafter giải mã suy đoán và năm
+trục tối ưu hệ thống cho hai tác vụ tiếng Việt: tóm tắt văn bản (\texttt{XL-Sum})
+và giải toán suy luận nhiều bước (\texttt{Global-MGSM}) trên mô hình
+\texttt{Qwen/Qwen3-8B} phục vụ bằng vLLM trên GPU NVIDIA A100-40GB. Trên cả hai
+tác vụ, mức độ tất định của văn bản sinh chi phối trực tiếp lợi ích tăng tốc: ở
+Bước~1 ($B{=}1, T{=}0$), \texttt{DSpark} ($K{=}7$) đạt mức tăng tốc $2,98\times$
+trên giải toán ($\tau{=}3,80$) và $1,48\times$ trên tóm tắt ($\tau{=}1,94$),
+trong đó $\tau$ cấp yêu cầu tương quan thuận mạnh với mật độ trích xuất
+($\rho \in [0,611; 0,749]$) ở tóm tắt và độ dài lời giải
+($\rho \in [0,467; 0,512]$) ở giải toán. Đối chứng cặp Anh--Việt trên
+\texttt{MGSM-64} cho thấy tiếng Việt tốn nhiều hơn 34,1\% token đầu vào và có
+độ phân mảnh từ trong lời giải CoT cao gấp $3,4\times$ tiếng Anh, làm độ dài
+chấp nhận của các drafter dùng biểu diễn ẩn giảm khoảng $0,4$ token.
+
+Ở góc độ hệ thống, tăng kích thước lô đẩy pha kiểm chứng sang vùng nghẽn tính
+toán, khiến giải mã suy đoán độ sâu cố định tụt dưới $1,0\times$ tại $B{=}32$
+trên tác vụ tóm tắt có $\tau$ thấp; cơ chế \texttt{DSpark} Adaptive
+Verification trên \texttt{TRITON\_ATTN} phục hồi mức tăng tốc dương ở mọi kích
+thước lô ($1,03\times$ trên tóm tắt và $1,74\times$ trên toán tại $B{=}32$). Khi
+kết hợp lượng tử hóa với \texttt{DSpark} (với điều kiện giữ \texttt{lm\_head} và
+drafter ở \texttt{BF16}), đường biên Pareto Tốc độ -- Chất lượng cho thấy sự
+phân hóa rõ theo tác vụ: \texttt{W4A16 + DSpark} đạt tốc độ đơn lẻ cao nhất
+($2,36\times$ với 177,0~tok/s trên tóm tắt mà ROUGE-L chỉ giảm $-0,09$ và điểm
+Gemini Judge giảm $-0,018$; $4,96\times$ trên toán với 85,60\% Pass@1), trong
+khi \texttt{W8A8 + DSpark} đạt điểm cân bằng tối ưu giữa độ chính xác và thông
+lượng lô lớn (88,00\% Pass@1 toán với 0 hồi quy không cắt cụt mới,
+3.453,6~tok/s ở $B{=}32$, 21,55 ROUGE-1 và giữ nguyên 4,921/5 Gemini Judge
+trên tóm tắt).
+% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
+
+\paragraph{Hạn chế.}
+Thực nghiệm hiện tại mới đánh giá một họ mô hình đích 8B (\texttt{Qwen/Qwen3-8B})
+trên một kiến trúc GPU (A100-PCIE-40GB, SM80), và đánh giá tóm tắt sử dụng một
+giám khảo tự động (\texttt{gemini-3.5-flash-lite}) kết hợp ROUGE âm tiết trên
+300 bài báo ngắn nơi mốc \texttt{BF16} đã tiệm cận trần thang 1--5 (4,921/5).
+Mở rộng sang các mô hình MoE cỡ lớn hơn, song song đa GPU và đánh giá của con
+người trên văn bản dài là hướng phát triển tiếp theo.

@@ -17,7 +17,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from eval_nlp.sum_eval import gemini_judge, rouge_vi
-from eval_nlp.vn_analysis import token_acceptance_vi, tokenizer_fertility
+from eval_nlp.vn_analysis import en_vi_comparison, token_acceptance_vi, tokenizer_fertility
 
 FROZEN_DIR = REPO_ROOT / "data" / "frozen"
 
@@ -346,3 +346,69 @@ def test_token_acceptance_vi_correlation_schema(tmp_path: Path):
         "source_token_len",
         "vn_subword_frag_ratio",
     }
+
+
+def test_en_vi_mgsm64_comparison_schema(tmp_path: Path):
+    vi_64 = tmp_path / "vi64.jsonl"
+    en_64 = tmp_path / "en64.jsonl"
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+
+    sample_ids = [f"mgsm_{i:04d}" for i in range(1, 7)]
+    vi_64.write_text(
+        "\n".join(
+            json.dumps({"sample_id": sid, "question": f"Bài toán {i} có giá 100 đồng?"}, ensure_ascii=False)
+            for i, sid in enumerate(sample_ids, 1)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    en_64.write_text(
+        "\n".join(
+            json.dumps({"sample_id": sid, "question": f"Problem {i} costs $100?"})
+            for i, sid in enumerate(sample_ids, 1)
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    for task, suffix in (("math", "math"), ("math_en", "math_en")):
+        raw_p = raw_dir / f"bf16__dspark__k7__b1__ctxstd__cg__t0__{suffix}.jsonl.gz"
+        with gzip.open(raw_p, "wt", encoding="utf-8", newline="\n") as fh:
+            for i, sid in enumerate(sample_ids, 1):
+                txt = (
+                    f"Lời giải bước {i} với số 100."
+                    if task == "math"
+                    else f"Step {i} solution equals 100."
+                )
+                fh.write(
+                    json.dumps(
+                        {
+                            "req_uid": f"{sid}__r0",
+                            "sample_id": sid,
+                            "repeat_idx": 0,
+                            "config_id": f"bf16__dspark__k7__b1__ctxstd__cg__t0__{suffix}",
+                            "http_status": 200,
+                            "output_text": txt,
+                            "completion_tokens": 10 + i,
+                            "mean_acceptance_length": 3.0 + (0.2 if task == "math_en" else 0.0) + 0.1 * i,
+                        },
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+
+    f_csv = tmp_path / "en_vi_fert.csv"
+    t_csv = tmp_path / "en_vi_tau.csv"
+    f_rows, t_rows = en_vi_comparison.compare_en_vi_mgsm64(
+        vi_64_path=vi_64,
+        en_64_path=en_64,
+        raw_dir=raw_dir,
+        fertility_csv=f_csv,
+        tau_csv=t_csv,
+        tokenizer=_FakeWhitespaceOffsetTokenizer(),
+    )
+    assert len(f_rows) == 6
+    assert len(t_rows) == 2
+    assert t_rows[1]["language"] == "en"
+    assert float(t_rows[1]["delta_tau_en_minus_vi"]) == pytest.approx(0.2, abs=1e-4)

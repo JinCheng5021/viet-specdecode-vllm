@@ -206,9 +206,42 @@ drafters---\texttt{EAGLE-3} ($3.14 \to 3.53$, $+0.39$; speedup
 $2.07\times \to 2.35\times$) and \texttt{DSpark} ($3.77 \to 4.19$, $+0.41$;
 $2.94\times \to 3.32\times$)---whereas multilingual-pretrained
 \texttt{Qwen3-0.6B} remains nearly language-invariant ($4.08 \to 4.13$,
-$+0.05$; $2.13\times \to 2.15\times$).
+$+0.05$; $2.13\times \to 2.15\times$). Paired linguistic analysis
+(\texttt{en\_vi\_mgsm64}) explains this gap: on the exact same 64 questions,
+Vietnamese prose requires 34.1\% more input tokens than English (4,419 vs.\ 3,295
+tokens; text fertility 1.19 vs.\ 1.05) and suffers $4.4\times$ higher
+multi-subword splitting (17.24\% vs.\ 3.90\%), while generated Vietnamese CoT
+derivations exhibit $3.4\times$ higher word fragmentation than English (18.06\%
+vs.\ 5.26\%).
 
-% Tín điền kết quả Lossless & Pass@1/lỗi Toán + Hoàng điền ROUGE, Gemini Judge & đường biên Pareto.
-% Mốc chuẩn BF16 baseline (n=300 XL-Sum, B=1, T=0):
-% - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.
-% - Gemini Judge (gemini-3.5-flash-lite): faithfulness=4.8267, coverage=4.9467, naturalness=4.9900, overall=4.9211.
+\paragraph{Vietnamese summarization quality under quantization.}
+Table~\ref{tab:sum_quality_pareto} summarizes automatic ROUGE-1/2/L and
+\texttt{gemini-3.5-flash-lite} Judge scores across the full 300-article
+\texttt{XL-Sum} benchmark at $B{=}1, T{=}0$ (with zero context truncation across
+all configurations). Combining \texttt{W4A16} (\texttt{Marlin}) with
+\texttt{DSpark} ($K{=}7$) raises generation speed from 74.9 to 177.0~tok/s
+($2.36\times$ over the BF16 baseline) while preserving summarization quality
+nearly intact: ROUGE-L shifts by only $-0.09$ points ($13.85 \to 13.76$) and the
+overall Gemini Judge score shifts by $-0.018$ points ($4.921 \to 4.903$, with
+faithfulness $4.803$, coverage $4.927$, and naturalness $4.980$). Under
+\texttt{W8A8} (\texttt{CUTLASS INT8}) + \texttt{DSpark}, speed reaches
+141.6~tok/s ($1.89\times$ over BF16 baseline) while matching the baseline
+Gemini Judge overall score identically at 4.921 (faithfulness 4.830, coverage
+4.943, naturalness 4.990) and achieving 21.55 / 9.07 / 14.10 on ROUGE-1/2/L.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Config ($B{=}1, T{=}0$)} & \textbf{tok/s} & \textbf{R-1 / R-2 / R-L} & \textbf{F / C / N} & \textbf{Judge} \\
+\midrule
+\texttt{BF16 Base} & 74.9 & 21.29 / 8.86 / 13.85 & 4.83 / 4.95 / 4.99 & 4.921 \\
+\texttt{BF16 + DSpark} & 110.7 & 21.25 / 8.80 / 13.86 & (ref.) & (ref.) \\
+\texttt{W8A8 + DSpark} & 141.6 & 21.55 / 9.07 / 14.10 & 4.83 / 4.94 / 4.99 & 4.921 \\
+\texttt{W4A16 + DSpark} & 177.0 & 21.04 / 8.64 / 13.76 & 4.80 / 4.93 / 4.98 & 4.903 \\
+\bottomrule
+\end{tabular}
+\caption{Vietnamese summarization speed and quality on \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% truncation; \textbf{F/C/N}: Faithfulness/Coverage/Naturalness).}
+\label{tab:sum_quality_pareto}
+\end{table}
