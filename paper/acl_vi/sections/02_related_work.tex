@@ -1,8 +1,36 @@
-\section{Tổng quan nghiên cứu liên quan}
+\section{Cơ sở lý thuyết và Các nghiên cứu liên quan}
 \label{sec:related_work}
 
-% Quang dịch phần này từ paper/acl_en/sections/02_related_work.tex sau khi nhóm chốt bản tiếng Anh.
-% 3 tiểu mục giữ nguyên cấu trúc:
-% \subsection{Giải mã suy đoán và các thế hệ kiến trúc Drafter}
-% \subsection{Lượng tử hóa sau huấn luyện và hệ thống phục vụ LLM}
-% \subsection{Đánh giá NLP tiếng Việt và khoảng trống nghiên cứu}
+\subsection{Sự tiến hóa của Giải mã suy đoán (Speculative Decoding)}
+Quá trình sinh văn bản tuần tự (autoregressive) ở các Mô hình Ngôn ngữ Lớn (LLM) về bản chất bị nghẽn băng thông bộ nhớ (memory-bandwidth bound) khi kích thước lô (batch size) nhỏ: để sinh ra mỗi token mới, GPU phải đọc lại toàn bộ hàng tỷ trọng số từ bộ nhớ băng thông cao (HBM), khiến năng lực tính toán của các nhân Tensor Core bị bỏ phí phần lớn. Giải mã suy đoán \citep{leviathan2023fast} khắc phục nút cổ chai này thông qua vòng lặp \emph{đoán -- kiểm tra} (draft-and-verify): tại mỗi bước, một bộ đoán nhẹ (\emph{drafter}) đề xuất trước $K$ token ứng viên, sau đó mô hình đích (\emph{target model}) kiểm tra song song toàn bộ $K{+}1$ vị trí trong một lượt chạy xuôi duy nhất bằng kỹ thuật lấy mẫu bác bỏ (rejection sampling), bảo toàn chính xác phân phối xác suất đầu ra của mô hình đích về mặt toán học (lossless decoding).
+
+Kiến trúc các bộ Drafter đã phát triển nhanh chóng qua bốn thế hệ rõ rệt (tóm tắt ở Bảng~\ref{tab:drafter_taxonomy}). Thế hệ đầu tiên ghép mô hình đích với một mô hình nhỏ độc lập cùng họ (ví dụ \texttt{Qwen3-0.6B} đoán cho \texttt{Qwen3-8B}) \citep{leviathan2023fast}. Tuy dễ triển khai, mô hình nhỏ độc lập không quan sát được trạng thái biểu diễn bên trong của mô hình đích nên độ dài chấp nhận trung bình $\tau$ bị giới hạn ở các tác vụ khó, đồng thời vẫn phải thực thi tuần tự $K$ bước đoán. Thế hệ thứ hai tiêu biểu như \textbf{EAGLE-3} \citep{li2025eagle3} thay mô hình độc lập bằng một đầu dự đoán Transformer siêu nhẹ gắn trực tiếp vào biểu diễn ẩn đa tầng (multi-layer hidden states) hợp nhất từ mô hình đích, kết hợp huấn luyện theo cơ chế Training-Time Test (TTT) nhằm giảm sai lệch phân phối tích lũy qua nhiều bước. Dù nâng mạnh tỷ lệ chấp nhận, bộ đoán của EAGLE-3 vẫn sinh tuần tự từng token nên độ trễ bước draft vẫn tăng tuyến tính theo $K$.
+
+Thế hệ thứ ba phá vỡ hoàn toàn độ trễ tuần tự của bộ đoán. \textbf{DFlash} \citep{chen2026dflash} mô hình hóa quá trình đoán như một bài toán \emph{khuếch tán theo khối} phi nhân quả (non-causal block diffusion): dựa trên biểu diễn ẩn của mô hình đích, một khối attention hai chiều gọn nhẹ dự đoán đồng thời toàn bộ $K$ token ứng viên chỉ trong một lượt chạy duy nhất. Tuy nhiên, việc đoán song song độc lập làm suy yếu sự phụ thuộc giữa các token liền kề trong cùng khối --- dễ làm giảm tỷ lệ chấp nhận ở suy luận toán học nhiều bước --- và vẫn buộc phải cố định độ sâu $K$. Thế hệ thứ tư \textbf{DSpark} \citep{cheng2026dspark} giải quyết đồng thời cả hai hạn chế nhờ kiến trúc bán hồi quy (semi-autoregressive) bổ sung vào khung sinh song song theo khối hai thành phần nhẹ: (i)~đầu hiệu chỉnh Markov (Markov logit-bias head) để nắm bắt liên kết cục bộ trong khối và (ii)~đầu dự đoán độ tự tin (confidence head) cho phép tự động điều chỉnh độ sâu kiểm tra (\emph{Adaptive Verification}) tùy theo độ khó của ngữ cảnh.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Bộ Drafter} & \textbf{Hidden States} & \textbf{Kiểu sinh Draft} & \textbf{Độ sâu $K$} \\
+\midrule
+Small Draft (0.6B) & Không & Tuần tự & Cố định \\
+EAGLE-3 & Đa tầng & Tuần tự & Cố định \\
+DFlash & Đa tầng & Song song khối & Cố định \\
+DSpark & Đa tầng & Bán hồi quy & Tự thích nghi \\
+\bottomrule
+\end{tabular}
+\caption{Phân loại bốn thế hệ kiến trúc Drafter được đánh giá trên \texttt{Qwen/Qwen3-8B}.}
+\label{tab:drafter_taxonomy}
+\end{table}
+
+\subsection{Lượng tử hóa LLM trên GPU Ampere và Ràng buộc \texttt{lm\_head}}
+Độc lập với giải mã suy đoán, Lượng tử hóa sau huấn luyện (Post-Training Quantization -- PTQ) giảm lưu lượng đọc bộ nhớ và tăng tốc nhân ma trận trên GPU kiến trúc NVIDIA Ampere (A100, SM80). Lượng tử hóa chỉ trọng số 4-bit (\textbf{W4A16}) tiêu biểu qua \textbf{GPTQ} \citep{frantar2023gptq} nén trọng số các lớp tuyến tính xuống số nguyên 4-bit theo nhóm (ví dụ $g{=}128$) dựa trên thông tin xấp xỉ đạo hàm bậc hai (Hessian) trong khi giữ nguyên giá trị kích hoạt 16-bit. Khi kết hợp với nhân giải nén hợp nhất như \textbf{Marlin} \citep{frantar2024marlin}, W4A16 giảm khoảng $70\text{--}75\%$ lưu lượng đọc trọng số từ HBM, mang lại mức tăng tốc lớn ở vùng nghẽn bộ nhớ (batch nhỏ). Ngược lại, lượng tử hóa cả trọng số và kích hoạt 8-bit (\textbf{W8A8}) theo hướng \textbf{SmoothQuant} \citep{xiao2023smoothquant} dịch chuyển các kênh ngoại lai (outliers) từ kích hoạt sang trọng số bằng phép nhân tỷ lệ tương đương về mặt toán học, khai thác trực tiếp nhân \texttt{INT8} Tensor Core (CUTLASS) của A100 ở vùng nghẽn tính toán (batch lớn).
+
+Một yêu cầu kỹ thuật sống còn nhưng thường bị bỏ qua khi kết hợp PTQ với giải mã suy đoán là phải giữ nguyên lớp chiếu đầu ra (\texttt{lm\_head}) ở độ chính xác \texttt{BF16} (ví dụ \texttt{ignore=["lm\_head"]} trong chuẩn \texttt{compressed-tensors}). Do \texttt{lm\_head} ánh xạ biểu diễn ẩn cuối cùng sang phân phối logit trên toàn bộ tập từ vựng, việc nén lớp này làm méo trực tiếp phân phối xác suất token kế tiếp, gây suy giảm cả chất lượng văn bản sinh ra lẫn độ tương thích với bộ Drafter BF16 ở bước lấy mẫu bác bỏ. Trong bước rà soát trước thực nghiệm của nhóm, tiêu chí này đã loại bỏ sớm bản \texttt{Qwen/Qwen3-8B-AWQ} (không liệt kê \texttt{lm\_head} vào danh sách bỏ qua và dùng \texttt{FP16}) để chọn thống nhất hai checkpoint \texttt{compressed-tensors} giữ \texttt{BF16} (\texttt{RedHatAI} W4A16 và \texttt{nytopop} W8A8). Hơn nữa, ghép W4A16 với Speculative Decoding tạo ra một đánh đổi hệ thống thú vị: khi bản thân mô hình đích đã nhanh hơn nhờ 4-bit, dư địa tăng tốc thêm từ vùng nghẽn bộ nhớ sẽ thu hẹp lại, còn khi tăng kích thước lô thì chi phí kiểm tra (verify) sẽ nhanh chóng tiến tới ngưỡng bão hòa tính toán.
+
+\subsection{Giải mã suy đoán trên tiếng Việt và Hạ tầng phục vụ vLLM}
+Phần lớn các điểm chuẩn về giải mã suy đoán hiện nay chỉ tập trung vào tiếng Anh, để lại khoảng trống lớn đối với các ngôn ngữ có dấu thanh như tiếng Việt. Dưới bộ tách từ Byte-level BPE đa ngữ, các âm tiết có dấu cùng các chuỗi số và biểu thức toán học tiếng Việt có mức độ phân mảnh từ (subword fertility) cao hơn, làm kéo dài chuỗi sinh ở các tác vụ tóm tắt trừu tượng \citep{hasan2021xlsum} và giải toán suy luận từng bước Chain-of-Thought \citep{wei2022cot, shi2022mgsm}. Việc đánh giá chất lượng tiếng Việt khi nén mô hình cũng đòi hỏi hệ thống chỉ số phù hợp, kết hợp giữa ROUGE chuẩn hóa theo âm tiết tiếng Việt \citep{lin2004rouge} và quy trình chấm điểm LLM-as-a-Judge có kiểm soát \citep{zheng2023judge}.
+
+Ở tầng hệ thống phục vụ, \textbf{vLLM} \citep{kwon2023vllm} tối ưu bộ nhớ KV-cache bằng PagedAttention và tích hợp chặt chẽ CUDA Graph, định dạng lượng tử hóa \texttt{compressed-tensors} cùng các backend suy đoán hiện đại (bao gồm cơ chế đăng ký plugin tùy biến và \texttt{TRITON\_ATTN} phục vụ kiểm tra thích nghi độ dài biến đổi trên SM80). Tuy nhiên, chưa có công trình nào so sánh đồng thời cả bốn thế hệ Drafter trên khối lượng công việc tiếng Việt cũng như lượng hóa tương tác giữa loại Drafter, kích thước lô, độ dài ngữ cảnh và lượng tử hóa trên đường biên Pareto Tốc độ -- Chất lượng cho tiếng Việt --- đó chính là khoảng trống mà nghiên cứu này giải quyết.
