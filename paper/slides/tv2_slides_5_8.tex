@@ -1,0 +1,175 @@
+% !TeX program = xelatex
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{array}
+
+\definecolor{PrimaryNavy}{HTML}{1B365D}
+\definecolor{AccentTeal}{HTML}{00796B}
+\definecolor{HighlightOrange}{HTML}{D55E00}
+\definecolor{SoftBg}{HTML}{F4F6F9}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{structure}{fg=PrimaryNavy}
+\setbeamercolor{frametitle}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block body}{bg=SoftBg}
+\setbeamercolor{item}{fg=AccentTeal}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title[Speculative Decoding tiếng Việt (TV2)]{Đánh giá Drafter và Tối ưu Speculative Decoding\\cho Tóm tắt \& Suy luận tiếng Việt trên Qwen3-8B}
+\subtitle{Phần trình bày TV2 (Slides 5--8): Đo đạc Hệ thống, Kết quả Bước 1, Bước 2 \& Nsight Systems}
+\author{Thành \and \textbf{Sơn (TV2)} \and Quang \and Tín \and Hoàng}
+\institute{Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) --- 1x NVIDIA A100-PCIE-40GB, vLLM}
+\date{Tháng 12/2026}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 5: Serving Harness & Steady-State TPOT Methodology
+% -----------------------------------------------------------------------------
+\begin{frame}{Hệ thống đo đạc chuẩn xác \& Quy trình Benchmark (\texttt{vLLM 0.34.0})}
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Kiến trúc Benchmark Harness (\texttt{benchmarks/})}
+        \begin{itemize}
+          \item \textbf{Hạ tầng khóa cứng:} \texttt{1x A100-PCIE-40GB} (SM80), gắn NUMA \texttt{taskset}, tắt prefix caching, \texttt{VLLM\_USE\_FLASHINFER\_SAMPLER=0}, bật per-request metrics ($<0,25\%$ overhead ở $B{=}32$).
+          \item \textbf{Cửa sổ ổn định $[t_1, t_2]$:} Sau $\max(4, B)$ warm-up, poll \texttt{/metrics} chờ \texttt{num\_requests\_running} $\ge \min(B, N)$; toàn bộ lượt $B \ge 2$ đạt $B_{\text{eff}} \ge 0,9B$.
+          \item \textbf{Khớp mẫu công bằng:} Lọc đúng 64 mẫu \texttt{in\_sweep64} từ file \texttt{full} ở $B{=}1$ khi ghép trục Bước~2 \& đối chứng \texttt{MGSM-EN-64}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Vá công thức TPOT dưới Speculative Decoding}
+        \begin{itemize}
+          \item Metric \texttt{inter\_token\_latency\_seconds} của vLLM ghi \textbf{1 lần/bước decode} dù bước đó sinh $\tau$ token $\rightarrow$ $\Delta\text{sum}/\Delta\text{count}$ là \texttt{ss\_step\_ms} (ms/bước).
+          \item Công thức TPOT chính xác (khớp $0,00$~ms với \texttt{mean\_itl\_ms}):
+          \[\text{TPOT}_{\text{ss}} = \frac{\Delta(\texttt{itl\_sum})}{\Delta(\texttt{gen\_tok}) - \Delta(\texttt{ttft\_cnt})} \times 1000\]
+          \item \textbf{Quy mô dữ liệu thật:} \textbf{184 lượt GPU} + \textbf{8 điểm chụp \texttt{nsys}} (\texttt{node\_only}, sai số cộng tính $<0,001$~ms).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 6: Step 1 Results & EN-VI Control
+% -----------------------------------------------------------------------------
+\begin{frame}{Bước 1: So sánh 4 thế hệ Drafter \& Đối chứng Anh--Việt}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \begin{block}{Hiệu năng Bước 1 (\texttt{BF16}, $T{=}0$)}
+        \scriptsize
+        \begin{tabular}{@{}lcccc@{}}
+          \toprule
+          \textbf{Cấu hình} & \textbf{Sum $B{=}1$} & \textbf{Sum $B{=}8$} & \textbf{Math $B{=}1$} & \textbf{Math $B{=}8$} \\
+          \midrule
+          \texttt{BF16 Base} & 13,36 ms (1,00$\times$) & 459 tok/s & 13,30 ms (1,00$\times$) & 567 tok/s \\
+          \texttt{Small06B} & \textbf{8,99 ms (1,49$\times$)} & 516 (1,17$\times$) & 6,16 ms (2,16$\times$) & 953 (1,70$\times$) \\
+          \texttt{EAGLE-3} & 10,84 ms (1,23$\times$) & 487 (1,08$\times$) & 6,39 ms (2,08$\times$) & 1.089 (1,94$\times$) \\
+          \texttt{DFlash} & 9,27 ms (1,44$\times$) & 534 (1,19$\times$) & 4,89 ms (2,72$\times$) & 1.316 (2,35$\times$) \\
+          \textbf{\texttt{DSpark}} & \textbf{9,03 ms (1,48$\times$)} & \textbf{541 (1,21$\times$)} & \textbf{4,47 ms (2,98$\times$)} & \textbf{1.444 (2,58$\times$)} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item Sampling ($T{=}0,6$): giữ \textbf{96--100\%} tốc độ Greedy (\texttt{DSpark}: 2,88$\times$ Toán, 1,46$\times$ Tóm tắt).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{block}{Đối chứng cặp \texttt{MGSM-VI-64} vs.\ \texttt{EN-64}}
+        \scriptsize
+        \begin{tabular}{@{}lcc@{}}
+          \toprule
+          \textbf{Drafter} & \textbf{$\tau$ (VI $\to$ EN)} & \textbf{Speedup} \\
+          \midrule
+          \texttt{Small06B} & 4,08 $\to$ 4,13 (+0,05) & 2,13$\times$ $\to$ 2,15$\times$ \\
+          \texttt{EAGLE-3} & 3,14 $\to$ 3,53 (\textbf{+0,39}) & 2,07$\times$ $\to$ 2,35$\times$ \\
+          \textbf{\texttt{DSpark}} & 3,77 $\to$ 4,19 (\textbf{+0,41}) & 2,94$\times$ $\to$ 3,32$\times$ \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item \textbf{Chốt Bước 1:} Đưa \textbf{\texttt{DSpark}} (song song khối tốt nhất) \& \textbf{\texttt{Small06B}} (bền vững đa ngữ) sang Bước 2.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 7: Step 2 Axes 1 & 2
+% -----------------------------------------------------------------------------
+\begin{frame}{Bước 2 (Trục 1 \& 2): Crossover $B{\times}(K{+}1)$, Adaptive \& Quantization}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Trục 1: Batch $\times$ $K$ \& Adaptive (\texttt{TRITON\_ATTN})}
+        \begin{itemize}
+          \item \textbf{Điểm gãy $B(K{+}1)$:} Trên tóm tắt ($\tau{\approx}1,9$), \texttt{DSpark} $K{=}7$ tụt xuống \textbf{0,85$\times$} ở $B{=}32$ ($B(K{+}1){=}256$); giảm $K{=}3$ kéo lại \textbf{0,97$\times$}.
+          \item \textbf{Adaptive Verification phục hồi ở $B{=}32$:}
+            \begin{itemize}
+              \item Tóm tắt: 0,90$\times$ (\texttt{k7triton}) $\to$ \textbf{1,03$\times$} (\texttt{adapt}, 1.052~tok/s).
+              \item Toán: 1,63$\times$ (\texttt{k7triton}) $\to$ \textbf{1,74$\times$} (\texttt{adapt}, 3.132~tok/s).
+            \end{itemize}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Trục 2: Quantization \& Thu hẹp Headroom}
+        \begin{itemize}
+          \item \textbf{Thu hẹp Headroom (\texttt{DSpark}, Sum $B{=}1$):}
+            \texttt{BF16: 1,45$\times$} $\to$ \texttt{W8A8: 1,31$\times$} $\to$ \texttt{W4A16: 1,08$\times$} (tụt 0,80$\times$ ở $B{=}8$, 0,67$\times$ ở $B{=}32$ trên \texttt{W4A16}).
+          \item \textbf{Độ trễ đơn luồng thấp nhất ($B{=}1$ Toán):} \textbf{\texttt{W4A16 + DSpark}} đạt \textbf{2,68~ms/tok} (373~tok/s, \textbf{4,96$\times$} \texttt{BF16 Base}).
+          \item \textbf{Thông lượng đỉnh ($B{=}32$ Toán):} \textbf{\texttt{W8A8 + DSpark}} đạt \textbf{3.454~tok/s} (1,48$\times$ \texttt{W8A8 Base}, INT8 Tensor Core).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 8: Step 2 Axes 3 & 4 + Nsight Systems Profiling
+% -----------------------------------------------------------------------------
+\begin{frame}{Bước 2 (Trục 3 \& 4) \& Phân tích phần cứng \texttt{Nsight Systems}}
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      \begin{block}{CUDA Graph \& Ngữ cảnh 1K--16K}
+        \begin{itemize}
+          \item \textbf{Tắt CUDA Graph (\texttt{eager}, $B{=}1$):} \texttt{Small06B} chậm \textbf{3,55--3,62$\times$} ($8,9{\to}31,6$~ms; 0,65$\times$ base) do 5 bước draft CPU; \texttt{DSpark} chỉ chậm 1,39--1,45$\times$.
+          \item \textbf{Ngữ cảnh 1K $\to$ 16K:} \texttt{DSpark} ($B{=}1$) tụt từ 1,45$\times$ $\to$ 0,81$\times$ (8K) $\to$ \textbf{0,60$\times$} (16K) vì $\tau$ sụp ($1,88{\to}1,26$) + Attention tăng vọt. Ở $B{=}4$, cả 2 drafter $<1,0\times$ ngay từ 4K.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \begin{block}{8 điểm Profiling \texttt{nsys} trên A100 SM80}
+        \scriptsize
+        \begin{tabular}{@{}lcc@{}}
+          \toprule
+          \textbf{Cấu hình (\texttt{node\_only})} & \textbf{Draft / Verify / Tot} & \textbf{DRAM / TC} \\
+          \midrule
+          \texttt{BF16 Base B=1} & 0,0 / 13,0 / 13,4 ms & \textbf{74,0\%} / 23,6\% \\
+          \texttt{BF16 Small06B B=1} & \textbf{12,5 (48\%)} / 12,3 / 26,2 & 52,3\% / 17,2\% \\
+          \texttt{BF16 DSpark B=1} & \textbf{3,3 (20\%)} / 13,3 / 16,8 & \textbf{74,6\%} / 24,4\% \\
+          \texttt{BF16 DSpark B=16} & 4,8 / 20,2 / 25,5 ms & 56,7\% / \textbf{45,8\%} \\
+          \texttt{W4A16 DSpark B=1} & \textbf{3,3 (33\%)} / \textbf{6,4} / 9,9 & 59,2\% / 15,1\% \\
+          \texttt{BF16 DSpark 16K} & 5,0 / 25,5 / 30,7 ms & \textbf{Attn: 15,2 ms} \\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

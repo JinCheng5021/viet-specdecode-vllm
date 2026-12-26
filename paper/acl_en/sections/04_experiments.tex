@@ -2,8 +2,26 @@
 \label{sec:experiments}
 
 \subsection{Step 1: Comparison of Four Drafter Generations on Vietnamese}
-% Sơn viết phần tốc độ/throughput.
-% Nhớ nhúng biểu đồ .pdf từ thư mục results/figures/ vào đây.
+\label{subsec:step1_results}
+
+\paragraph{Latency, throughput, and task contrast.}
+Figure~\ref{fig:step1_tpot_speedup} and Figure~\ref{fig:step1_tau_alpha} compare all four drafter generations against the \texttt{BF16} target-only baseline across Vietnamese summarization (\texttt{xlsum\_vi\_300}) and mathematical reasoning (\texttt{global\_mgsm\_vi\_250}) at $B{=}1$ (full), $B{=}8$ (\texttt{sweep64}), and sampling ($B{=}1, T{=}0.6, p{=}0.95, k{=}0$). A stark task asymmetry emerges on Vietnamese: on multi-step mathematical reasoning ($B{=}1, T{=}0$), block-parallel drafters dominate, with \textbf{\texttt{DSpark}} ($K{=}7$) cutting TPOT from 13.30~ms to \textbf{4.47~ms} (\textbf{2.98$\times$} speedup, 227.0~tok/s, $\tau{=}3.80$) and \texttt{DFlash} ($K{=}7$) reaching 4.89~ms (2.72$\times$, $\tau{=}3.37$), far ahead of autoregressive \texttt{Qwen3-0.6B} ($K{=}5$, 6.16~ms, 2.16$\times$, $\tau{=}4.13$) and \texttt{EAGLE-3} ($K{=}5$, 6.39~ms, 2.08$\times$, $\tau{=}3.15$). Although \texttt{Qwen3-0.6B} achieves the highest $\tau$ on both tasks, its five sequential draft passes inflate per-step cost (25.6~ms/step vs.\ 16.8~ms/step for \texttt{DSpark}), eroding net speedup. On abstractive summarization ($B{=}1, T{=}0$), lower predictability compresses $\tau$ across hidden-state drafters ($\tau \in [1.82, 1.94]$), yielding tighter gains where \texttt{Qwen3-0.6B} (1.49$\times$, 8.99~ms, $\tau{=}2.96$) and \texttt{DSpark} (1.48$\times$, 9.03~ms, $\tau{=}1.94$) co-lead ahead of \texttt{DFlash} (1.44$\times$) and \texttt{EAGLE-3} (1.23$\times$).
+
+Scaling concurrency to $B{=}8$ widens \texttt{DSpark}'s advantage: it delivers \textbf{2.58$\times$} on math (1,444.3~tok/s vs.\ 566.6~tok/s baseline) and \textbf{1.21$\times$} on summarization (540.5 vs.\ 458.9~tok/s), outperforming \texttt{Qwen3-0.6B} (1.70$\times$ math, 1.17$\times$ sum), \texttt{DFlash} (2.35$\times$ / 1.19$\times$), and \texttt{EAGLE-3} (1.94$\times$ / 1.08$\times$). Under stochastic sampling ($T{=}0.6$), acceptance length declines only marginally across all drafters ($\Delta\tau \in [-0.13, -0.01]$), preserving $96$--$100\%$ of greedy speedup (\texttt{DSpark}: 2.88$\times$ math, 1.46$\times$ sum). Based on Step~1, we select \textbf{\texttt{DSpark}} (best parallel block drafter) and \textbf{\texttt{Qwen3-0.6B}} (best autoregressive drafter on Vietnamese summarization) for Step~2 deep systems optimization.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../../results/figures/step1_tpot_speedup_b1_b8.pdf}
+\caption{Step~1 BF16 comparison of TPOT (ms/token) and actual speedup across the baseline and four drafter generations on Vietnamese summarization (\texttt{XL-Sum}) and mathematical reasoning (\texttt{Global-MGSM}) at $B{=}1$ and $B{=}8$ ($T{=}0$).}
+\label{fig:step1_tpot_speedup}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
+\caption{Mean acceptance length ($\tau$) and draft acceptance rate ($\alpha$) across four drafters under Greedy ($T{=}0.0$) versus Sampling ($T{=}0.6, p{=}0.95, k{=}0$) at $B{=}1$.}
+\label{fig:step1_tau_alpha}
+\end{figure*}
 
 \paragraph{Vietnamese tokenizer fertility.}
 We evaluate the \texttt{Qwen/Qwen3-8B} tokenizer on the full source articles of
@@ -81,8 +99,63 @@ Math & Subword frag. ratio & .032 & $-.009$ & $-.002$ & .013 \\
 \end{table}
 
 \subsection{Step 2: Systems Optimization and GPU Bottleneck Profiling}
-% Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.
-% Nhớ nêu rõ điểm gãy Batch Size, K vs. Adaptive, tác động Quant, CUDA Graph và Context 1K--16K.
+\label{subsec:step2_results}
+
+\paragraph{Axis 1: Batch Scaling, Depth $K$, and Adaptive Verification.}
+Figure~\ref{fig:step2_bk_crossover} and Figure~\ref{fig:step2_adaptive} summarize Step~2 Axis~1 on \texttt{BF16} across $B \in \{1, 2, 4, 8, 16, 32\}$ (using \texttt{in\_sweep64}-aligned $B{=}1$ values). Increasing verification load $B(K{+}1)$ steadily erodes speculative gains as target verification transitions from memory-bound to compute-bound. On low-$\tau$ summarization, fixed-depth \texttt{DSpark} ($K{=}7$) declines from 1.45$\times$ ($B{=}1$) to 1.21$\times$ ($B{=}8$) and 1.03$\times$ ($B{=}16$), crossing below break-even to 0.85$\times$ at $B{=}32$ ($B(K{+}1){=}256$); on high-$\tau$ math, it remains positive at 1.54$\times$ (2,773.9~tok/s) even at $B{=}32$. Trimming draft depth to $K{=}3$ at $B{=}32$ mitigates verification overhead (\texttt{DSpark}: $0.85\times \to 0.97\times$ sum, $1.54\times \to 1.60\times$ math; \texttt{Qwen3-0.6B}: $0.79\times \to 0.97\times$ sum, $1.10\times \to 1.26\times$ math). In our paired \texttt{TRITON\_ATTN} evaluation, \texttt{DSpark} Adaptive Verification (\texttt{adapt}) trails Fixed-$K{=}7$ (\texttt{k7triton}) slightly at $B \le 8$ due to dynamic control overhead, but surpasses it at high batch sizes, recovering net speedup at $B{=}32$ on both summarization (\textbf{1.03$\times$} vs.\ 0.90$\times$; 1,051.7 vs.\ 915.7~tok/s) and math (\textbf{1.74$\times$} vs.\ 1.63$\times$; 3,132.4 vs.\ 2,934.0~tok/s).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_bk_crossover.pdf}
+\caption{Step~2 Axis~1: Speculative depth sweep ($K \in \{3, 5, 7\}$) and speedup versus verification load $B \times (K{+}1)$ on \texttt{BF16} \texttt{Qwen3-8B}, illustrating the compute-bound crossover below $1.0\times$ on summarization.}
+\label{fig:step2_bk_crossover}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_triton_fixed_vs_adaptive.pdf}
+\caption{Paired \texttt{TRITON\_ATTN} comparison of \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) versus Adaptive Verification (\texttt{adapt}) across $B \in \{1..32\}$, showing high-batch recovery at $B \in \{16, 32\}$.}
+\label{fig:step2_adaptive}
+\end{figure*}
+
+\paragraph{Axis 2: Target Quantization and Speedup Headroom Compression.}
+As shown in Figure~\ref{fig:step2_quant_headroom}, compressing the target weights monotonically narrows internal speculative speedup headroom because a faster target leaves less verification latency to amortize a fixed \texttt{BF16} drafter. On summarization ($B{=}1$, \texttt{sweep64}), \texttt{DSpark}'s speedup over its precision-matched baseline drops from \textbf{1.45$\times$} (\texttt{BF16}) to \textbf{1.31$\times$} (\texttt{W8A8}) and \textbf{1.08$\times$} (\texttt{W4A16}), dipping below $1.0\times$ at $B{=}8$ (0.80$\times$) and $B{=}32$ (0.67$\times$) under \texttt{W4A16}. Nevertheless, on high-$\tau$ mathematical reasoning, combining quantization with \texttt{DSpark} yields the best absolute regimes: \textbf{\texttt{W4A16 + DSpark}} achieves the lowest single-request latency across all 184 runs (\textbf{2.68~ms/tok}, 372.8~tok/s, 2.33$\times$ over \texttt{W4A16 base} and 4.96$\times$ over \texttt{BF16 base}), while \textbf{\texttt{W8A8 + DSpark}} reaches peak system throughput at $B{=}32$ (\textbf{3,453.6~tok/s}, 1.48$\times$ over \texttt{W8A8 base}) via A100 INT8 Tensor Cores.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_quant_headroom.pdf}
+\caption{Step~2 Axis~2: Compression of internal SpecDecode speedup headroom relative to each precision-matched baseline (\texttt{BF16} $\to$ \texttt{W8A8} $\to$ \texttt{W4A16}) across $B \in \{1, 8, 32\}$.}
+\label{fig:step2_quant_headroom}
+\end{figure*}
+
+\paragraph{Axes 3 \& 4: CUDA Graph Sensitivity, Long-Context Scaling, and EN--VI Control.}
+Disabling CUDA Graphs (\texttt{--enforce-eager}, Figure~\ref{fig:step2_cg_ctx} top) penalizes multi-step autoregressive \texttt{Qwen3-0.6B} severely: its $B{=}1$ TPOT inflates $3.55\times$ on summarization ($8.9 \to 31.6$~ms, 0.65$\times$ slower than eager baseline) and $3.62\times$ on math ($6.3 \to 22.8$~ms, 0.90$\times$) due to five sequential host-dispatched draft passes. Single-pass \texttt{DSpark} degrades only $1.39\times$--$1.45\times$ ($9.2 \to 12.8$~ms sum; $4.5 \to 6.5$~ms math), amplifying its relative gain over eager baseline (1.60$\times$ sum, 3.17$\times$ math). Across context lengths from 1K to 16K (Figure~\ref{fig:step2_cg_ctx} bottom), both drafters start near 1.45$\times$ at 1K ($B{=}1$) but cross below 1.0$\times$ at 8K (\texttt{DSpark}: 0.81$\times$) and 16K (\texttt{Qwen3-0.6B}: 0.80$\times$; \texttt{DSpark}: 0.60$\times$), and already drop below 1.0$\times$ at 4K when $B{=}4$ (0.89$\times$ / 0.91$\times$). Crucially, while \texttt{Qwen3-0.6B} maintains stable $\tau$ ($2.96 \to 2.98$ across 1K--16K), \texttt{DSpark}'s $\tau$ decays monotonically ($1.88 \to 1.67 \to 1.37 \to 1.26$), compounding long-context attention overhead. Figure~\ref{fig:step2_en_vi} further visualizes the paired cross-lingual control on \texttt{MGSM-EN-64} vs.\ \texttt{MGSM-VI-64}, confirming that hidden-state drafters lose ${\sim}0.4$ accepted tokens on Vietnamese while multilingual \texttt{Qwen3-0.6B} stays nearly language-invariant.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.4em]
+\includegraphics[width=0.92\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
+\caption{Step~2 Axes~3 \& 4: Top: Full CUDA Graph versus \texttt{--enforce-eager} at $B \in \{1, 8\}$. Bottom: Context-length scaling across 1K--16K tokens (\texttt{longctx\_xlsum}) at $B \in \{1, 4\}$.}
+\label{fig:step2_cg_ctx}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
+\caption{Paired cross-lingual control across the exact same 64 \texttt{Global-MGSM} problems (\texttt{MGSM-VI-64} vs.\ \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$): speedup, mean acceptance length ($\tau$), and Pass@1.}
+\label{fig:step2_en_vi}
+\end{figure*}
+
+\paragraph{GPU Hardware Profiling with Nsight Systems.}
+Figure~\ref{fig:nsys_profiling} decomposes 8 representative A100 steady-state configurations (all satisfying additive step-sum error $<0.001$~ms). Four hardware mechanisms explain all observed system trends: (1)~\texttt{BF16 Base} at $B{=}1$ is strictly memory-bound (13.44~ms/step, 74.0\% DRAM bandwidth, 23.6\% Tensor Core active); (2)~\texttt{Qwen3-0.6B} spends 12.46~ms (\textbf{47.6\%}) drafting plus 1.38~ms CPU launch overhead (26.17~ms/step), whereas single-pass \texttt{DSpark} cuts draft time $3.77\times$ to 3.31~ms (19.6\%) with only 0.21~ms CPU overhead (16.84~ms/step); (3)~at $B{=}16$, \texttt{BF16 DSpark} shifts toward compute saturation (DRAM drops $74.6\% \to 56.7\%$, Tensor Core doubles $24.4\% \to 45.8\%$), while \texttt{W4A16 DSpark} at $B{=}1$ halves target verify time ($13.32 \to 6.40$~ms), raising the unchanged 3.30~ms \texttt{BF16} draft share from 19.6\% to \textbf{33.3\%} (directly driving headroom compression); and (4)~at 16K context ($B{=}1$), \texttt{DSpark} attention kernel time surges \textbf{12.8$\times$} ($1.18 \to 15.15$~ms), overtaking GEMM (14.56~ms) as the dominant bottleneck (30.70~ms/step).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/nsys_step_breakdown.pdf}\\[0.4em]
+\includegraphics[width=0.95\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
+\caption{Nsight Systems profiling across 8 steady-state A100 configurations. Top: additive step latency breakdown (Draft, Verify, CPU overhead). Bottom: A100 DRAM/SM/Tensor Core utilization and GEMM vs.\ Attention kernel split.}
+\label{fig:nsys_profiling}
+\end{figure*}
 
 \subsection{Step 3: Lossless Verification and Speed--Quality Pareto Frontier}
 

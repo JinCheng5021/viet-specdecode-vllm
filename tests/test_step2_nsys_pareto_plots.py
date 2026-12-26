@@ -9,6 +9,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from analysis.system_plots.plot_en_vi_control import (
+    build_en_vi_control_dataframe,
+    generate_all_en_vi_artifacts,
+)
 from analysis.system_plots.plot_nsys import generate_all_nsys_artifacts
 from analysis.system_plots.plot_pareto import (
     build_pareto_dataframe,
@@ -300,3 +304,65 @@ def test_pareto_frontier_with_lossless_inheritance(tmp_path: Path):
         "step3_pareto_table.md",
         "step3_pareto_table.tex",
     }.issubset(names)
+
+    # Also verify explicit measured Pass@1 (87.2%) for bf16__dspark takes precedence over bf16__base
+    math_with_spec = tmp_path / "math_with_spec.csv"
+    pd.DataFrame(
+        [
+            {"config_id": "bf16__base__k0__b1__ctxstd__cg__t0__math", "pass_at_1_pct": 88.8},
+            {"config_id": "bf16__dspark__k7__b1__ctxstd__cg__t0__math", "pass_at_1_pct": 87.2},
+            {"config_id": "w8a8__dspark__k7__b1__ctxstd__cg__t0__math", "pass_at_1_pct": 86.4},
+            {"config_id": "w4a16__dspark__k7__b1__ctxstd__cg__t0__math", "pass_at_1_pct": 85.6},
+        ]
+    ).to_csv(math_with_spec, index=False, lineterminator="\n")
+    df_real_p1 = build_pareto_dataframe(REAL_SUMMARY_CSV, math_with_spec, rouge_csv, judge_csv)
+    ds_row = df_real_p1[(df_real_p1["target_quant"] == "bf16") & (df_real_p1["drafter"] == "dspark")].iloc[0]
+    assert ds_row["math_pass_at_1_pct"] == pytest.approx(87.2)
+    assert ds_row["sum_judge_overall"] == pytest.approx(4.92)
+
+
+def test_real_nsys_8_points_and_real_en_vi_control(tmp_path: Path):
+    """Test plot_nsys on real 8-point profiling CSVs and plot_en_vi_control on real MGSM-EN-64."""
+    nsys_created = generate_all_nsys_artifacts(
+        REPO_ROOT / "profiling" / "step_breakdown.csv",
+        REPO_ROOT / "profiling" / "hw_bottleneck.csv",
+        tmp_path / "nsys_figs",
+        tmp_path / "nsys_tbls",
+    )
+    assert {
+        "nsys_step_breakdown.pdf",
+        "nsys_step_breakdown.png",
+        "nsys_hw_bottleneck.pdf",
+        "nsys_hw_bottleneck.png",
+        "nsys_summary_table.csv",
+    }.issubset({p.name for p in nsys_created})
+
+    df_envi = build_en_vi_control_dataframe(
+        summary_csv=REAL_SUMMARY_CSV,
+        raw_dir=REAL_RAW_DIR,
+        math_en_eval_csv=REPO_ROOT / "results" / "eval" / "math_en_eval_summary.csv",
+        math_vi_per_sample_jsonl=REPO_ROOT / "results" / "eval" / "math_eval_per_sample.jsonl",
+        vi_sweep64_jsonl=REPO_ROOT / "data" / "frozen" / "global_mgsm_vi_sweep64.jsonl",
+    )
+    assert len(df_envi) == 4
+    ds_envi = df_envi[df_envi["drafter"] == "dspark"].iloc[0]
+    assert ds_envi["vi64_tau"] == pytest.approx(3.77, abs=0.02)
+    assert ds_envi["en64_tau"] == pytest.approx(4.19, abs=0.02)
+    assert ds_envi["en64_pass_at_1_pct"] == pytest.approx(95.3125, abs=0.01)
+
+    envi_created = generate_all_en_vi_artifacts(
+        summary_csv=REAL_SUMMARY_CSV,
+        raw_dir=REAL_RAW_DIR,
+        math_en_eval_csv=REPO_ROOT / "results" / "eval" / "math_en_eval_summary.csv",
+        math_vi_per_sample_jsonl=REPO_ROOT / "results" / "eval" / "math_eval_per_sample.jsonl",
+        vi_sweep64_jsonl=REPO_ROOT / "data" / "frozen" / "global_mgsm_vi_sweep64.jsonl",
+        figures_dir=tmp_path / "envi_figs",
+        tables_dir=tmp_path / "envi_tbls",
+    )
+    assert {
+        "step2_mgsm_en_vs_vi.pdf",
+        "step2_mgsm_en_vs_vi.png",
+        "step2_mgsm_en_vs_vi_table.csv",
+        "step2_mgsm_en_vs_vi_table.md",
+        "step2_mgsm_en_vs_vi_table.tex",
+    }.issubset({p.name for p in envi_created})

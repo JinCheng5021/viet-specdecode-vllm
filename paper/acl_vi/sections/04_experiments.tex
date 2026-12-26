@@ -7,6 +7,26 @@
 % - Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng (Tín & Hoàng)
 
 \subsection{Bước 1: So sánh bốn thế hệ drafter trên tiếng Việt}
+\label{subsec:step1_results}
+
+\paragraph{Độ trễ, thông lượng và tương phản giữa hai tác vụ.}
+Hình~\ref{fig:step1_tpot_speedup} và Hình~\ref{fig:step1_tau_alpha} so sánh bốn thế hệ drafter với mốc nền \texttt{BF16} trên tóm tắt (\texttt{xlsum\_vi\_300}) và giải toán (\texttt{global\_mgsm\_vi\_250}) tại $B{=}1$ (full), $B{=}8$ (\texttt{sweep64}) và lấy mẫu ngẫu nhiên ($B{=}1, T{=}0,6, p{=}0,95, k{=}0$). Kết quả bộc lộ sự bất đối xứng rõ rệt giữa hai tác vụ tiếng Việt: trên giải toán nhiều bước ($B{=}1, T{=}0$), nhóm drafter sinh song song theo khối áp đảo hoàn toàn, trong đó \textbf{\texttt{DSpark}} ($K{=}7$) giảm TPOT từ 13,30~ms xuống \textbf{4,47~ms} (tăng tốc \textbf{2,98$\times$}, 227,0~tok/s, $\tau{=}3,80$) và \texttt{DFlash} ($K{=}7$) đạt 4,89~ms (2,72$\times$, $\tau{=}3,37$), bỏ xa mô hình tự hồi quy \texttt{Qwen3-0.6B} ($K{=}5$, 6,16~ms, 2,16$\times$, $\tau{=}4,13$) và \texttt{EAGLE-3} ($K{=}5$, 6,39~ms, 2,08$\times$, $\tau{=}3,15$). Dù \texttt{Qwen3-0.6B} có $\tau$ cao nhất ở cả hai tác vụ, năm bước dự đoán tuần tự đẩy chi phí mỗi bước lên 25,6~ms (so với 16,8~ms của \texttt{DSpark}), làm mòn tốc độ thực tế. Trên tóm tắt tin tức ($B{=}1, T{=}0$), độ dự đoán thấp hơn kéo $\tau$ của nhóm drafter biểu diễn ẩn về $[1,82; 1,94]$, khiến \texttt{Qwen3-0.6B} (1,49$\times$, 8,99~ms, $\tau{=}2,96$) và \texttt{DSpark} (1,48$\times$, 9,03~ms, $\tau{=}1,94$) đồng dẫn đầu, vượt \texttt{DFlash} (1,44$\times$) và \texttt{EAGLE-3} (1,23$\times$).
+
+Khi tăng đồng thời lên $B{=}8$, ưu thế của \texttt{DSpark} càng nới rộng với \textbf{2,58$\times$} trên toán (1.444,3 so với 566,6~tok/s) và \textbf{1,21$\times$} trên tóm tắt (540,5 so với 458,9~tok/s), vượt \texttt{Qwen3-0.6B} (1,70$\times$ / 1,17$\times$), \texttt{DFlash} (2,35$\times$ / 1,19$\times$) và \texttt{EAGLE-3} (1,94$\times$ / 1,08$\times$). Ở chế độ lấy mẫu ($T{=}0,6$), $\tau$ chỉ giảm rất nhẹ ($\Delta\tau \in [-0,13; -0,01]$), giữ nguyên $96$--$100\%$ mức tăng tốc của giải mã tham lam (\texttt{DSpark}: 2,88$\times$ toán, 1,46$\times$ tóm tắt). Từ Bước~1, nhóm chốt cặp \textbf{\texttt{DSpark}} và \textbf{\texttt{Qwen3-0.6B}} đưa vào tối ưu hệ thống Bước~2.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{../../results/figures/step1_tpot_speedup_b1_b8.pdf}
+\caption{Kết quả Bước~1 trên \texttt{BF16} so sánh TPOT (ms/token) và hệ số tăng tốc thực tế giữa baseline và bốn thế hệ drafter trên tóm tắt (\texttt{XL-Sum}) và giải toán (\texttt{Global-MGSM}) ở $B{=}1$ và $B{=}8$ ($T{=}0$).}
+\label{fig:step1_tpot_speedup}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
+\caption{Độ dài chấp nhận trung bình ($\tau$) và tỷ lệ chấp nhận ($\alpha$) của bốn drafter giữa giải mã tham lam ($T{=}0,0$) và lấy mẫu ngẫu nhiên ($T{=}0,6, p{=}0,95, k{=}0$) ở $B{=}1$.}
+\label{fig:step1_tau_alpha}
+\end{figure*}
 
 \paragraph{Độ phân mảnh của tokenizer tiếng Việt.}
 Chúng tôi dùng tokenizer \texttt{Qwen/Qwen3-8B} trên toàn văn bài báo của 300
@@ -87,7 +107,63 @@ Toán & Tỷ lệ tách subword & 0,032 & $-0,009$ & $-0,002$ & 0,013 \\
 % - Gemini Judge (gemini-3.5-flash-lite): faithfulness=4.8267, coverage=4.9467, naturalness=4.9900, overall=4.9211.
 
 \subsection{Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU}
-% Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.
+\label{subsec:step2_results}
+
+\paragraph{Trục 1: Mở rộng Batch Size, Độ sâu $K$ và Adaptive Verification.}
+Hình~\ref{fig:step2_bk_crossover} và Hình~\ref{fig:step2_adaptive} tổng hợp kết quả Trục~1 trên \texttt{BF16} với $B \in \{1, 2, 4, 8, 16, 32\}$ (đã lọc \texttt{in\_sweep64} cho $B{=}1$). Khi tải kiểm chứng $B(K{+}1)$ tăng, pha verify dịch chuyển từ nghẽn băng thông sang bão hòa tính toán làm mòn dần tốc độ: trên tóm tắt ($\tau$ thấp), \texttt{DSpark} ($K{=}7$) giảm từ 1,45$\times$ ($B{=}1$) xuống 1,21$\times$ ($B{=}8$), 1,03$\times$ ($B{=}16$) và tụt dưới ngưỡng hòa vốn còn 0,85$\times$ ở $B{=}32$ ($B(K{+}1){=}256$); ngược lại trên toán ($\tau$ cao), \texttt{DSpark} vẫn giữ 1,54$\times$ (2.773,9~tok/s) ở $B{=}32$. Giảm độ sâu về $K{=}3$ tại $B{=}32$ giúp giảm tải kiểm chứng (\texttt{DSpark}: $0,85\times \to 0,97\times$ tóm tắt, $1,54\times \to 1,60\times$ toán; \texttt{Qwen3-0.6B}: $0,79\times \to 0,97\times$ tóm tắt, $1,10\times \to 1,26\times$ toán). Trên cặp đối chiếu cùng \texttt{TRITON\_ATTN}, \texttt{DSpark} Adaptive Verification (\texttt{adapt}) hơi chậm hơn Fixed-$K{=}7$ (\texttt{k7triton}) ở $B \le 8$ nhưng vượt trội ở lô lớn, kéo ngược tăng tốc tại $B{=}32$ trên cả tóm tắt (\textbf{1,03$\times$} so với 0,90$\times$; 1.051,7 so với 915,7~tok/s) lẫn toán (\textbf{1,74$\times$} so với 1,63$\times$; 3.132,4 so với 2.934,0~tok/s).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_bk_crossover.pdf}
+\caption{Bước~2 Trục~1: Khảo sát độ sâu $K \in \{3, 5, 7\}$ và hệ số tăng tốc theo tải kiểm chứng $B \times (K{+}1)$ trên \texttt{BF16} \texttt{Qwen3-8B}, làm rõ điểm gãy dưới $1,0\times$ trên tác vụ tóm tắt.}
+\label{fig:step2_bk_crossover}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_triton_fixed_vs_adaptive.pdf}
+\caption{Đối chiếu cặp trên \texttt{TRITON\_ATTN} giữa \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) và Adaptive Verification (\texttt{adapt}) với $B \in \{1..32\}$, cho thấy khả năng phục hồi tốc độ ở $B \in \{16, 32\}$.}
+\label{fig:step2_adaptive}
+\end{figure*}
+
+\paragraph{Trục 2: Lượng tử hóa mô hình đích và Hiệu ứng thu hẹp Speedup Headroom.}
+Như minh họa tại Hình~\ref{fig:step2_quant_headroom}, nén trọng số mô hình đích làm thu hẹp đơn điệu dư địa tăng tốc nội bộ của Speculative Decoding vì mô hình đích đã nhanh sẵn trong khi drafter vẫn giữ ở \texttt{BF16}. Trên tóm tắt ($B{=}1$, \texttt{sweep64}), speedup của \texttt{DSpark} so với mốc nền cùng độ chính xác giảm từ \textbf{1,45$\times$} (\texttt{BF16}) xuống \textbf{1,31$\times$} (\texttt{W8A8}) và \textbf{1,08$\times$} (\texttt{W4A16}), đồng thời tụt xuống dưới $1,0\times$ ở $B{=}8$ (0,80$\times$) và $B{=}32$ (0,67$\times$) trên \texttt{W4A16}. Dù vậy, trên giải toán ($\tau$ cao), kết hợp lượng tử hóa với \texttt{DSpark} tạo ra hai cấu hình tuyệt đối mạnh nhất: \textbf{\texttt{W4A16 + DSpark}} đạt độ trễ đơn luồng thấp nhất trong toàn bộ 184 lượt chạy (\textbf{2,68~ms/tok}, 372,8~tok/s, gấp 2,33$\times$ \texttt{W4A16 base} và 4,96$\times$ \texttt{BF16 base}), còn \textbf{\texttt{W8A8 + DSpark}} đạt thông lượng đỉnh tại $B{=}32$ (\textbf{3.453,6~tok/s}, 1,48$\times$ \texttt{W8A8 base}) nhờ nhân Tensor Core INT8 trên A100.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_quant_headroom.pdf}
+\caption{Bước~2 Trục~2: Hiện tượng thu hẹp dư địa tăng tốc nội bộ của Speculative Decoding so với mốc nền cùng độ chính xác (\texttt{BF16} $\to$ \texttt{W8A8} $\to$ \texttt{W4A16}) ở $B \in \{1, 8, 32\}$.}
+\label{fig:step2_quant_headroom}
+\end{figure*}
+
+\paragraph{Trục 3 \& 4: Ảnh hưởng CUDA Graph, Ngữ cảnh dài 1K--16K và Đối chứng Anh--Việt.}
+Tắt CUDA Graph (\texttt{--enforce-eager}, Hình~\ref{fig:step2_cg_ctx} trên) gây tổn thất nặng nề cho drafter tự hồi quy nhiều bước \texttt{Qwen3-0.6B}: TPOT ở $B{=}1$ tăng vọt $3,55\times$ trên tóm tắt ($8,9 \to 31,6$~ms, chậm hơn baseline eager chỉ còn 0,65$\times$) và $3,62\times$ trên toán ($6,3 \to 22,8$~ms, 0,90$\times$) do 5 lần phóng kernel tuần tự từ CPU. Ngược lại, \texttt{DSpark} sinh một khối duy nhất chỉ chậm đi $1,39\times$--$1,45\times$ ($9,2 \to 12,8$~ms tóm tắt; $4,5 \to 6,5$~ms toán), thậm chí nới rộng speedup tương đối lên 1,60$\times$ (tóm tắt) và 3,17$\times$ (toán). Khi mở rộng ngữ cảnh từ 1K lên 16K (Hình~\ref{fig:step2_cg_ctx} dưới), cả hai drafter khởi đầu ở $\approx 1,45\times$ tại 1K ($B{=}1$) nhưng trượt dưới 1,0$\times$ ở 8K (\texttt{DSpark}: 0,81$\times$) và 16K (\texttt{Qwen3-0.6B}: 0,80$\times$; \texttt{DSpark}: 0,60$\times$), và đã xuống dưới 1,0$\times$ ngay từ 4K khi $B{=}4$ (0,89$\times$ / 0,91$\times$). Đáng chú ý, \texttt{Qwen3-0.6B} giữ vững $\tau$ ($2,96 \to 2,98$ từ 1K--16K), còn $\tau$ của \texttt{DSpark} suy giảm đơn điệu ($1,88 \to 1,67 \to 1,37 \to 1,26$), cộng hưởng thêm chi phí attention ngữ cảnh dài. Hình~\ref{fig:step2_en_vi} trực quan hóa cặp đối chứng \texttt{MGSM-EN-64} so với \texttt{MGSM-VI-64}, khẳng định nhóm drafter biểu diễn ẩn hụt ${\sim}0,4$ token chấp nhận trên tiếng Việt trong khi \texttt{Qwen3-0.6B} đa ngữ gần như bất biến theo ngôn ngữ.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.4em]
+\includegraphics[width=0.92\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
+\caption{Bước~2 Trục~3 \& 4: Trên: Full CUDA Graph so với \texttt{--enforce-eager} tại $B \in \{1, 8\}$. Dưới: Mở rộng độ dài ngữ cảnh 1K--16K token (\texttt{longctx\_xlsum}) tại $B \in \{1, 4\}$.}
+\label{fig:step2_cg_ctx}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
+\caption{Đối chứng chéo ngôn ngữ trên đúng cùng 64 bài toán \texttt{Global-MGSM} (\texttt{MGSM-VI-64} so với \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$): hệ số tăng tốc, độ dài chấp nhận ($\tau$) và Pass@1.}
+\label{fig:step2_en_vi}
+\end{figure*}
+
+\paragraph{Phân tích nút cổ chai phần cứng bằng Nsight Systems.}
+Hình~\ref{fig:nsys_profiling} phân rã 8 điểm cấu hình trạng thái ổn định trên A100 (sai số cộng tính $<0,001$~ms). Bốn cơ chế phần cứng lý giải toàn bộ xu hướng hệ thống: (1)~\texttt{BF16 Base} ở $B{=}1$ thuần nghẽn băng thông bộ nhớ (13,44~ms/bước, 74,0\% băng thông DRAM, chỉ 23,6\% Tensor Core); (2)~\texttt{Qwen3-0.6B} tiêu tốn tới 12,46~ms (\textbf{47,6\%}) cho pha draft cùng 1,38~ms chi phí CPU (26,17~ms/bước), còn \texttt{DSpark} cắt thời gian draft $3,77\times$ xuống 3,31~ms (19,6\%) với chỉ 0,21~ms chi phí CPU (16,84~ms/bước); (3)~tại $B{=}16$, \texttt{BF16 DSpark} dịch chuyển mạnh sang bão hòa tính toán (DRAM giảm $74,6\% \to 56,7\%$, Tensor Core tăng gần gấp đôi $24,4\% \to 45,8\%$), còn \texttt{W4A16 DSpark} ở $B{=}1$ giảm một nửa pha verify ($13,32 \to 6,40$~ms) khiến tỷ trọng pha draft \texttt{BF16} (3,30~ms) vọt từ 19,6\% lên \textbf{33,3\%} (giải thích trực tiếp hiệu ứng thu hẹp headroom); và (4)~ở ngữ cảnh 16K ($B{=}1$), thời gian nhân attention của \texttt{DSpark} tăng vọt \textbf{12,8$\times$} ($1,18 \to 15,15$~ms), vượt qua GEMM (14,56~ms) để trở thành nút cổ chai chính (30,70~ms/bước).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../../results/figures/nsys_step_breakdown.pdf}\\[0.4em]
+\includegraphics[width=0.95\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
+\caption{Phân tích Nsight Systems trên 8 cấu hình trạng thái ổn định trên A100. Trên: phân rã độ trễ từng bước (Draft, Verify, CPU overhead). Dưới: mức sử dụng DRAM/SM/Tensor Core và tỷ trọng kernel GEMM so với Attention.}
+\label{fig:nsys_profiling}
+\end{figure*}
 
 \subsection{Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng}
 

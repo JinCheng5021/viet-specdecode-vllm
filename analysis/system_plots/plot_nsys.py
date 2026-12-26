@@ -60,12 +60,12 @@ HW_BOTTLENECK_COLS = [
 
 def _short_label(row: pd.Series) -> str:
     q = str(row["target_quant"]).upper()
-    d = str(row["drafter"])
-    k = str(row["k_mode"])
+    d_map = {"base": "Base", "small06b": "Small06B", "dspark": "DSpark", "eagle3": "EAGLE-3", "dflash": "DFlash"}
+    d = d_map.get(str(row["drafter"]), str(row["drafter"]))
     b = int(row["batch_size"])
-    cg = "" if str(row["cuda_graph"]).lower() in ("true", "cg", "1") else "\n(Eager)"
-    ctx = "" if str(row["context_len"]) == "std" else f" {row['context_len']}"
-    return f"{q} {d} ({k})\nB={b}{ctx}{cg}"
+    cg = " Eager" if str(row["cuda_graph"]).lower() not in ("true", "cg", "1") else ""
+    ctx = "" if str(row["context_len"]) == "std" else f" {str(row['context_len']).upper()}"
+    return f"{q}\n{d}\nB={b}{ctx}{cg}"
 
 
 def validate_step_breakdown(df: pd.DataFrame, tol_ms: float = 0.05) -> None:
