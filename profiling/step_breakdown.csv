@@ -1,0 +1,9 @@
+config_id,target_quant,drafter,k_mode,batch_size,context_len,cuda_graph,trace_mode,draft_ms,verify_ms,cpu_overhead_ms,total_step_ms,n_steps_measured
+bf16__base__k0__b1__ctxstd__cg__t0__prof,bf16,base,k0,1,std,true,node_only,0.0000,12.9758,0.4670,13.4428,40
+bf16__small06b__k5__b1__ctxstd__cg__t0__prof,bf16,small06b,k5,1,std,true,node_only,12.4609,12.3240,1.3832,26.1681,40
+bf16__dspark__k7__b1__ctxstd__cg__t0__prof,bf16,dspark,k7,1,std,true,node_only,3.3073,13.3217,0.2081,16.8371,40
+bf16__base__k0__b16__ctxstd__cg__t0__prof,bf16,base,k0,16,std,true,node_only,0.0000,14.6558,0.1248,14.7806,40
+bf16__dspark__k7__b16__ctxstd__cg__t0__prof,bf16,dspark,k7,16,std,true,node_only,4.8483,20.1548,0.5117,25.5148,40
+w4a16__dspark__k7__b1__ctxstd__cg__t0__prof,w4a16,dspark,k7,1,std,true,node_only,3.3023,6.3989,0.2105,9.9117,40
+w8a8__dspark__k7__b16__ctxstd__cg__t0__prof,w8a8,dspark,k7,16,std,true,node_only,4.7331,15.6279,0.2595,20.6205,40
+bf16__dspark__k7__b1__ctx16k__cg__t0__prof,bf16,dspark,k7,1,16k,true,node_only,5.0008,25.5261,0.1766,30.7035,40

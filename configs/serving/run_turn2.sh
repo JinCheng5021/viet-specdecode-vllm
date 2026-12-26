@@ -551,6 +551,9 @@ run_single_job() {
   )
   if [ "${ignore_eos}" = "true" ]; then
     bench_cmd+=(--ignore-eos)
+    if [ "${GRP_DRAFTER}" = "base" ] && [ "${batch_size}" -ge 2 ]; then
+      bench_cmd+=(--stagger-s 0.35)
+    fi
   fi
 
   set +e
