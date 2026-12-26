@@ -30,6 +30,13 @@ from benchmarks.metrics_scraper import parse_config_id
 
 DRAFTER_ORDER: list[str] = ["base", "small06b", "eagle3", "dflash", "dspark"]
 SPEC_DRAFTERS: list[str] = ["small06b", "eagle3", "dflash", "dspark"]
+STEP1_K_MODE: dict[str, str] = {
+    "base": "k0",
+    "small06b": "k5",
+    "eagle3": "k5",
+    "dflash": "k7",
+    "dspark": "k7",
+}
 
 DRAFTER_LABELS: dict[str, str] = {
     "base": "Baseline\n(Qwen3-8B)",
@@ -105,9 +112,11 @@ def load_step1_dataframe(summary_csv: Path) -> pd.DataFrame:
     parsed_df = pd.DataFrame(parsed_rows)
     merged = pd.concat([df.reset_index(drop=True), parsed_df], axis=1)
 
-    # Filter to Step 1 scope: BF16, standard context, full CUDA graph, sum/math tasks
+    # Filter to Step 1 scope: BF16, canonical Step 1 k_mode per drafter, ctxstd, cg, sum/math
+    expected_k = merged["drafter"].map(STEP1_K_MODE)
     mask = (
         (merged["target_quant"] == "bf16")
+        & (merged["k_mode"] == expected_k)
         & (merged["ctx_seg"] == "ctxstd")
         & (merged["cg"] == "cg")
         & (merged["task"].isin(["sum", "math"]))
@@ -579,8 +588,8 @@ def main() -> None:
     parser.add_argument(
         "--tables-dir",
         type=Path,
-        default=None,
-        help="Optional directory for summary tables (defaults to --figures-dir)",
+        default=Path("analysis/system_plots"),
+        help="Directory for summary tables (default: analysis/system_plots)",
     )
     args = parser.parse_args()
 

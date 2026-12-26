@@ -1,0 +1,42 @@
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{lcc l c rrrrr}
+\toprule
+Task & $B$ & $T$ & Configuration & $K$ & TPOT (ms) & Thr. (tok/s) & Speedup & $\tau$ & $\alpha$ \\
+\midrule
+Sum & 1 & 0.0 & Baseline (Qwen3-8B BF16) & k0 & 13.36 & 72.2 & 1.00$\times$ & -- & -- \\
+Sum & 1 & 0.0 & Small Draft (Qwen3-0.6B) & k5 & 8.99 & 104.0 & 1.49$\times$ & 2.96 & 0.393 \\
+Sum & 1 & 0.0 & EAGLE-3 & k5 & 10.84 & 87.6 & 1.23$\times$ & 1.90 & 0.180 \\
+Sum & 1 & 0.0 & DFlash & k7 & 9.27 & 102.0 & 1.44$\times$ & 1.82 & 0.118 \\
+Sum & 1 & 0.0 & DSpark & k7 & 9.03 & 104.4 & 1.48$\times$ & 1.94 & 0.134 \\
+Sum & 1 & 0.6 & Baseline (Qwen3-8B BF16) & k0 & 13.46 & 71.8 & 1.00$\times$ & -- & -- \\
+Sum & 1 & 0.6 & Small Draft (Qwen3-0.6B) & k5 & 9.06 & 103.5 & 1.49$\times$ & 2.96 & 0.392 \\
+Sum & 1 & 0.6 & EAGLE-3 & k5 & 11.18 & 85.0 & 1.20$\times$ & 1.85 & 0.171 \\
+Sum & 1 & 0.6 & DFlash & k7 & 9.31 & 101.4 & 1.44$\times$ & 1.82 & 0.117 \\
+Sum & 1 & 0.6 & DSpark & k7 & 9.21 & 102.7 & 1.46$\times$ & 1.91 & 0.130 \\
+Sum & 8 & 0.0 & Baseline (Qwen3-8B BF16) & k0 & 16.81 & 458.9 & 1.00$\times$ & -- & -- \\
+Sum & 8 & 0.0 & Small Draft (Qwen3-0.6B) & k5 & 14.40 & 515.8 & 1.17$\times$ & 2.96 & 0.393 \\
+Sum & 8 & 0.0 & EAGLE-3 & k5 & 15.55 & 486.9 & 1.08$\times$ & 1.85 & 0.169 \\
+Sum & 8 & 0.0 & DFlash & k7 & 14.11 & 534.0 & 1.19$\times$ & 1.80 & 0.114 \\
+Sum & 8 & 0.0 & DSpark & k7 & 13.91 & 540.5 & 1.21$\times$ & 1.90 & 0.128 \\
+Math & 1 & 0.0 & Baseline (Qwen3-8B BF16) & k0 & 13.30 & 74.8 & 1.00$\times$ & -- & -- \\
+Math & 1 & 0.0 & Small Draft (Qwen3-0.6B) & k5 & 6.16 & 158.7 & 2.16$\times$ & 4.13 & 0.626 \\
+Math & 1 & 0.0 & EAGLE-3 & k5 & 6.39 & 158.8 & 2.08$\times$ & 3.15 & 0.429 \\
+Math & 1 & 0.0 & DFlash & k7 & 4.89 & 207.4 & 2.72$\times$ & 3.37 & 0.338 \\
+Math & 1 & 0.0 & DSpark & k7 & 4.47 & 227.0 & 2.98$\times$ & 3.80 & 0.400 \\
+Math & 1 & 0.6 & Baseline (Qwen3-8B BF16) & k0 & 13.41 & 74.3 & 1.00$\times$ & -- & -- \\
+Math & 1 & 0.6 & Small Draft (Qwen3-0.6B) & k5 & 6.41 & 150.6 & 2.09$\times$ & 4.00 & 0.601 \\
+Math & 1 & 0.6 & EAGLE-3 & k5 & 6.58 & 152.2 & 2.04$\times$ & 3.08 & 0.415 \\
+Math & 1 & 0.6 & DFlash & k7 & 5.02 & 199.7 & 2.67$\times$ & 3.31 & 0.330 \\
+Math & 1 & 0.6 & DSpark & k7 & 4.65 & 219.2 & 2.88$\times$ & 3.70 & 0.386 \\
+Math & 8 & 0.0 & Baseline (Qwen3-8B BF16) & k0 & 14.07 & 566.6 & 1.00$\times$ & -- & -- \\
+Math & 8 & 0.0 & Small Draft (Qwen3-0.6B) & k5 & 8.27 & 952.9 & 1.70$\times$ & 4.02 & 0.605 \\
+Math & 8 & 0.0 & EAGLE-3 & k5 & 7.26 & 1088.5 & 1.94$\times$ & 3.24 & 0.449 \\
+Math & 8 & 0.0 & DFlash & k7 & 5.99 & 1316.3 & 2.35$\times$ & 3.42 & 0.345 \\
+Math & 8 & 0.0 & DSpark & k7 & 5.45 & 1444.3 & 2.58$\times$ & 3.86 & 0.408 \\
+\bottomrule
+\end{tabular}
+\caption{Step 1 BF16 Speculative Decoding results on Qwen3-8B (NVIDIA A100-40GB).}
+\label{tab:step1_summary}
+\end{table*}
