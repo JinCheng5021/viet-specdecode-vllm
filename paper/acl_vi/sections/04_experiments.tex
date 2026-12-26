@@ -9,35 +9,78 @@
 \subsection{Bước 1: So sánh bốn thế hệ drafter trên tiếng Việt}
 
 \paragraph{Độ phân mảnh của tokenizer tiếng Việt.}
-Chúng tôi dùng tokenizer Qwen3-8B trên toàn văn bài báo của 300 mẫu XL-Sum
-\citep{hasan2021xlsum} và toàn văn câu hỏi của 250 mẫu Global-MGSM
-\citep{shi2022mgsm}. Dựa vào vị trí ký tự, chúng tôi đếm
-số token giao với từng đơn vị, tách riêng âm tiết trong phần lời văn và các cụm
-số hoặc biểu thức toán học. Chỉ số fertility là tổng số lượt token giao với
-các đơn vị chia cho số đơn vị trong mỗi nhóm. Trên XL-Sum, mỗi âm tiết lời văn
-có trung bình 1,15 token và mỗi cụm số hoặc biểu thức có 3,17 token. Trên
-Global-MGSM, hai giá trị này lần lượt là 1,18 và 2,02. Tỷ lệ tách thành nhiều
-token lần lượt là 13,34\% và 82,30\% trên XL-Sum, và 16,01\% và 60,47\% trên
-Global-MGSM.
+Chúng tôi dùng tokenizer \texttt{Qwen/Qwen3-8B} trên toàn văn bài báo của 300
+mẫu \texttt{XL-Sum} \citep{hasan2021xlsum} và toàn văn câu hỏi của 250 mẫu
+\texttt{Global-MGSM} \citep{shi2022mgsm} (Bảng~\ref{tab:vn_fertility}). Dựa vào
+vị trí ký tự, chúng tôi đếm số token giao với từng đơn vị từ vựng và tách riêng
+âm tiết lời văn với các cụm số hoặc biểu thức toán học. Trên \texttt{XL-Sum},
+mỗi âm tiết lời văn cần trung bình 1,15 token (13,34\% tách đa subword) trong
+khi mỗi cụm số/biểu thức cần tới 3,17 token (82,30\%). Trên
+\texttt{Global-MGSM}, hai mức fertility này lần lượt là 1,18 (16,01\%) và 2,02
+(60,47\%).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Bộ dữ liệu} & \textbf{Nhóm đơn vị} & \textbf{Số đơn vị} & \textbf{Fertility} & \textbf{Đa subword (\%)} \\
+\midrule
+\texttt{XL-Sum} & Âm tiết lời văn & 160.259 & 1,15 & 13,34 \\
+\texttt{XL-Sum} & Số / Biểu thức & 2.520 & 3,17 & 82,30 \\
+\texttt{XL-Sum} & Toàn bộ & 162.779 & 1,18 & 14,41 \\
+\midrule
+\texttt{Global-MGSM} & Âm tiết lời văn & 13.667 & 1,18 & 16,01 \\
+\texttt{Global-MGSM} & Số / Biểu thức & 812 & 2,02 & 60,47 \\
+\texttt{Global-MGSM} & Toàn bộ & 14.479 & 1,22 & 18,50 \\
+\bottomrule
+\end{tabular}
+\caption{Chỉ số fertility và tỷ lệ tách đa subword của tokenizer Qwen3-8B trên hai tập chuẩn tiếng Việt.}
+\label{tab:vn_fertility}
+\end{table}
 
 \paragraph{Phân tích độ dài chấp nhận.}
 Với mỗi drafter, chúng tôi phân tích độ dài chấp nhận trung bình $\tau$ theo từng
 yêu cầu trong lượt chạy toàn tập ở kích thước lô 1 và nhiệt độ 0 ($n=300$ trên
-XL-Sum; $n=250$ trên Global-MGSM). Trên tác vụ tóm tắt tiếng Việt, $\tau$ tương
-quan thuận mạnh với mức độ kế thừa từ bài gốc: hệ số Spearman $\rho$ của mật độ
-trích xuất nguyên văn đạt 0,749 (EAGLE-3), 0,688 (DFlash), 0,672 (DSpark) và
-0,611 (Qwen3-0.6B), còn mức trùng bigram đạt lần lượt 0,732, 0,668, 0,681 và
-0,615 (tất cả $p < 10^{-4}$). Từ tứ phân vị thấp nhất lên cao nhất của mật độ
-trích xuất, $\tau$ trung bình tăng từ 1,67 lên 2,16 trên EAGLE-3 và từ 1,73 lên
-2,17 trên DSpark. Tỷ lệ phân mảnh subword trong lời văn đầu ra tương quan thuận
-nhẹ với $\tau$ ($\rho \in [0,189; 0,238]$, $p \le 0,0011$) do phần đuôi của âm
-tiết đa subword dễ đoán khi phần đầu đã chốt, trong khi bài báo nguồn dài hơn
-làm $\tau$ giảm nhẹ ($\rho \in [-0,230; -0,178]$). Trên Global-MGSM, $\tau$
-tăng rõ theo độ dài lời giải ở ba drafter dùng biểu diễn ẩn hoặc khối
-($\rho = 0,512$ với DFlash, $0,479$ với DSpark, $0,467$ với EAGLE-3; $p < 10^{-4}$)
-nhờ các cụm dẫn giải lặp lại theo mẫu, trong khi Qwen3-0.6B gần như đi ngang
-($\rho = 0,072$, $p = 0,260$); tỷ lệ cụm số và biểu thức chỉ tác động yếu
-($\rho = 0,198$ trên Qwen3-0.6B và $|\rho| \le 0,073$ ở ba drafter còn lại).
+\texttt{XL-Sum}; $n=250$ trên \texttt{Global-MGSM}; Bảng~\ref{tab:vn_tau_corr}).
+Trên tác vụ tóm tắt tiếng Việt, $\tau$ tương quan thuận mạnh với mức độ kế thừa
+từ bài gốc: hệ số Spearman $\rho$ của mật độ trích xuất nguyên văn đạt 0,749
+(\texttt{EAGLE-3}), 0,688 (\texttt{DFlash}), 0,672 (\texttt{DSpark}) và 0,611
+(\texttt{Qwen3-0.6B}), còn mức trùng bigram đạt lần lượt 0,732, 0,668, 0,681
+và 0,615 (tất cả $p < 10^{-4}$). Từ tứ phân vị thấp nhất lên cao nhất của mật
+độ trích xuất, $\tau$ trung bình tăng từ 1,67 lên 2,16 trên \texttt{EAGLE-3}
+và từ 1,73 lên 2,17 trên \texttt{DSpark}. Tỷ lệ phân mảnh subword trong lời văn
+đầu ra tương quan thuận nhẹ với $\tau$ ($\rho \in [0,189; 0,238]$,
+$p \le 0,0011$) do phần đuôi của âm tiết đa subword dễ đoán khi phần đầu đã
+chốt, trong khi bài báo nguồn dài hơn làm $\tau$ giảm nhẹ
+($\rho \in [-0,230; -0,178]$). Trên \texttt{Global-MGSM}, $\tau$ tăng rõ theo
+độ dài lời giải ở ba drafter dùng biểu diễn ẩn hoặc khối ($\rho = 0,512$ với
+\texttt{DFlash}, $0,479$ với \texttt{DSpark}, $0,467$ với \texttt{EAGLE-3};
+$p < 10^{-4}$) nhờ các cụm dẫn giải lặp lại theo mẫu, trong khi
+\texttt{Qwen3-0.6B} gần như đi ngang ($\rho = 0,072$, $p = 0,260$); tỷ lệ cụm
+số và biểu thức chỉ tác động yếu ($\rho = 0,198$ trên \texttt{Qwen3-0.6B} và
+$|\rho| \le 0,073$ ở ba drafter còn lại).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Tác vụ} & \textbf{Đặc trưng ($\rho$)} & \textbf{0.6B} & \textbf{E3} & \textbf{DF} & \textbf{DS} \\
+\midrule
+Tóm tắt & Mật độ trích xuất & 0,611 & 0,749 & 0,688 & 0,672 \\
+Tóm tắt & Trùng lặp bigram & 0,615 & 0,732 & 0,668 & 0,681 \\
+Tóm tắt & Độ dài bài nguồn & $-0,178$ & $-0,230$ & $-0,201$ & $-0,189$ \\
+Tóm tắt & Tỷ lệ tách subword & 0,189 & 0,196 & 0,208 & 0,238 \\
+\midrule
+Toán & Độ dài lời giải & 0,072 & 0,467 & 0,512 & 0,479 \\
+Toán & Tỷ lệ số / ký hiệu & 0,198 & $-0,064$ & $-0,012$ & $-0,073$ \\
+Toán & Tỷ lệ tách subword & 0,032 & $-0,009$ & $-0,002$ & 0,013 \\
+\bottomrule
+\end{tabular}
+\caption{Tương quan hạng Spearman ($\rho$) giữa các đặc trưng tiếng Việt và $\tau$ cấp request ở $B{=}1, T{=}0$ (\textbf{0.6B}: \texttt{Qwen3-0.6B}, \textbf{E3}: \texttt{EAGLE-3}, \textbf{DF}: \texttt{DFlash}, \textbf{DS}: \texttt{DSpark}).}
+\label{tab:vn_tau_corr}
+\end{table}
 
 % Mốc chuẩn BF16 baseline Bước 3B (n=300 XL-Sum, B=1, T=0):
 % - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.

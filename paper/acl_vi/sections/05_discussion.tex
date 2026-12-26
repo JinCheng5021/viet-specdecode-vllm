@@ -17,3 +17,16 @@ trong tác vụ tóm tắt, các âm tiết tiếng Việt bị tách đa subwor
 thuận với $\tau$ ($\rho \approx 0,19\text{--}0,24$), cho thấy khi token đầu của
 âm tiết mang dấu đã được chốt, drafter đoán rất chính xác phần tiếp nối có tính
 tất định cao.
+
+\paragraph{Đối chiếu ROUGE với LLM-as-a-Judge và bảo toàn BF16.}
+Trên mốc chuẩn BF16 ($n{=}300$), điểm ROUGE âm tiết ở mức khiêm tốn (ROUGE-1
+21,29; ROUGE-2 8,86; ROUGE-L 13,85) do bản tham chiếu \texttt{XL-Sum} chỉ dài
+trung bình 31,3 âm tiết (1 câu ngắn) trong khi bản tóm tắt 3--5 câu dài trung
+bình 127,4 âm tiết (gấp 4,1 lần), làm giảm precision. Tuy nhiên, giám khảo
+\texttt{gemini-3.5-flash-lite} chấm cùng tập đầu ra rất cao (độ trung thực
+4,83; bao phủ 4,95; tự nhiên 4,99; tổng hợp 4,92/5; 0\% cắt cụt), cho thấy
+ROUGE đơn thuần đánh giá thấp bản tóm tắt zero-shot khi lệch độ dài. Bên cạnh
+đó, dù sai số dấu phẩy động BF16 làm 154/300 bản tóm tắt suy đoán rẽ nhánh nhẹ
+quanh vị trí token 85 (trong khi cả 4 drafter trùng nhau 100\%), chất lượng
+ROUGE vẫn được bảo toàn tuyệt đối: \texttt{bf16\_\_dspark} đạt 21,25 / 8,80 /
+13,86 ($|\Delta| \le 0,06$ so với mốc chuẩn).
