@@ -663,3 +663,87 @@ def test_build_longctx_batch_encoding_and_parquet_loader(monkeypatch: pytest.Mon
     assert captured["data_files"] == {"test": [XLSUM_PARQUET_TEST_URL]}
     assert captured["split"] == "test"
     assert rows == [{"id": "vi-1", "title": "T", "text": "Body"}]
+
+
+def test_run_benchmark_stagger_offsets_initial_slots(tmp_path: Path):
+    """Verify stagger_s spreads initial B request starts before t1 without altering outputs."""
+    req_times: list[float] = []
+    lock = threading.Lock()
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            with lock:
+                req_times.append(time.monotonic())
+            time.sleep(0.25)
+            body = json.dumps(
+                {
+                    "choices": [
+                        {
+                            "message": {"content": "ok"},
+                            "finish_reason": "length",
+                            "token_ids": [1, 2, 3],
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 3},
+                    "metrics": {
+                        "time_to_first_token_ms": 10.0,
+                        "mean_itl_ms": 5.0,
+                        "queue_time_ms": 0.0,
+                        "generation_time_ms": 15.0,
+                    },
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        dataset_path = tmp_path / "longctx.jsonl"
+        dataset_path.write_text(
+            "\n".join(
+                json.dumps({"sample_id": f"lc_{i:02d}", "source_text": "hello"})
+                for i in range(4)
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        prompt_cfg = {
+            "system": "sys",
+            "user_template": "Doc: {source_text}",
+            "enable_thinking": False,
+        }
+        config_id = "bf16__base__k0__b4__ctx1k__cg__t0__longctx"
+        summary = asyncio.run(
+            run_benchmark_async(
+                config_id=config_id,
+                base_url=f"http://127.0.0.1:{server.server_port}",
+                model="Qwen/Qwen3-8B",
+                dataset_path=dataset_path,
+                prompt_cfg=prompt_cfg,
+                dataset_scope="longctx",
+                max_tokens=16,
+                ignore_eos=True,
+                warmup_requests=0,
+                raw_path=tmp_path / f"{config_id}.jsonl.gz",
+                summary_csv=tmp_path / "system_summary.csv",
+                scrape_metrics=False,
+                stagger_s=0.05,
+            )
+        )
+        assert summary["n_requests_ok"] == 4
+        assert len(req_times) == 4
+        req_times.sort()
+        assert (req_times[-1] - req_times[0]) >= 0.12
+    finally:
+        server.shutdown()
+        server.server_close()

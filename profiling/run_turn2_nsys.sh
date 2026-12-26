@@ -259,7 +259,7 @@ drive_profile_window() {
   local queue_n="$3"
   local dataset_path="$4"
   local prompt_path="$5"
-  local target_steps="$((DELAY_ITERS + MAX_ITERS + 5))"
+  local target_steps="$((DELAY_ITERS + MAX_ITERS + 10))"
 
   "${PYTHON_BIN}" - "${BASE_URL}" "${model_id}" "${batch_size}" "${queue_n}" "${dataset_path}" "${prompt_path}" "${target_steps}" <<'PY'
 import asyncio
@@ -373,18 +373,25 @@ async def main() -> None:
         r_start = await client.post(f"{base_url}/start_profile", timeout=30.0)
         r_start.raise_for_status()
 
-        # 4. Wait until >= DELAY_ITERS + MAX_ITERS + 5 decode steps elapse (or queue finishes)
+        # 4. Wait until >= DELAY_ITERS + MAX_ITERS + 10 engine decode steps elapse (or queue finishes).
+        # Note: vllm:inter_token_latency_seconds_count increments per running request per step (~B per engine step).
         step_deadline = time.monotonic() + 180.0
+        itl_delta = 0.0
         steps_elapsed = 0.0
         while not done_event.is_set() and time.monotonic() < step_deadline:
             m = (await client.get(f"{base_url}/metrics", timeout=10.0)).text
             itl_now = parse_metric(m, "vllm:inter_token_latency_seconds_count")
-            steps_elapsed = itl_now - itl_start
+            itl_delta = itl_now - itl_start
+            steps_elapsed = itl_delta / max(1, batch_size)
             if steps_elapsed >= target_steps:
                 break
             await asyncio.sleep(0.1)
 
-        print(f"[drive] Stopping profile (steps_elapsed={steps_elapsed:.0f}, target={target_steps}).", flush=True)
+        print(
+            f"[drive] Stopping profile (engine_steps={steps_elapsed:.1f}, target={target_steps}, "
+            f"itl_delta={itl_delta:.0f}, B={batch_size}).",
+            flush=True,
+        )
         r_stop = await client.post(f"{base_url}/stop_profile", timeout=120.0)
         r_stop.raise_for_status()
 
@@ -402,16 +409,18 @@ PY
 
 is_in_step_csv() {
   local cid="$1"
+  local min_steps="${2:-${MAX_ITERS}}"
   if [ ! -f "${STEP_CSV}" ]; then
     return 1
   fi
-  "${PYTHON_BIN}" - "${STEP_CSV}" "${cid}" <<'PY'
+  "${PYTHON_BIN}" - "${STEP_CSV}" "${cid}" "${min_steps}" <<'PY'
 import csv, sys
-path, target = sys.argv[1], sys.argv[2]
+path, target, min_steps = sys.argv[1], sys.argv[2], int(sys.argv[3])
 with open(path, "r", encoding="utf-8", newline="") as fh:
     for row in csv.DictReader(fh):
         if row.get("config_id") == target:
-            sys.exit(0)
+            n_steps = int(float(row.get("n_steps_measured", "0") or 0))
+            sys.exit(0 if n_steps >= min_steps else 1)
 sys.exit(1)
 PY
 }
@@ -420,8 +429,8 @@ echo "[run_turn2_nsys] GPU=${CUDA_VISIBLE_DEVICES} | Points=${#ACTIVE_POINTS[@]}
 
 for cid in "${ACTIVE_POINTS[@]}"; do
   resolve_point_meta "${cid}"
-  if [ "${SKIP_EXISTING}" = "true" ] && is_in_step_csv "${cid}"; then
-    echo "[SKIP] ${cid} (already in ${STEP_CSV})"
+  if [ "${SKIP_EXISTING}" = "true" ] && is_in_step_csv "${cid}" "${MAX_ITERS}"; then
+    echo "[SKIP] ${cid} (already in ${STEP_CSV} with n_steps_measured>=${MAX_ITERS})"
     continue
   fi
 
@@ -480,18 +489,26 @@ for cid in "${ACTIVE_POINTS[@]}"; do
     --step-csv "${STEP_CSV}"
     --hw-csv "${HW_CSV}"
   )
+  wrote_csv="false"
   if [ "${PT_CG}" = "eager" ] && [ "${PT_DRAFTER}" != "base" ]; then
     if [ -n "${BASELINE_VERIFY_MS:-}" ]; then
       parse_cmd+=(--baseline-verify-ms "${BASELINE_VERIFY_MS}" --write-csv)
+      wrote_csv="true"
     else
       echo "[run_turn2_nsys] NOTE: Eager SpecDecode point without BASELINE_VERIFY_MS; running --inspect only (skipping CSV upsert)."
       parse_cmd+=(--inspect)
     fi
   else
     parse_cmd+=(--write-csv)
+    wrote_csv="true"
   fi
 
   "${parse_cmd[@]}"
+
+  if [ "${wrote_csv}" = "true" ] && ! is_in_step_csv "${cid}" "${MAX_ITERS}"; then
+    echo "ERROR: ${cid} recorded fewer than MAX_ITERS=${MAX_ITERS} measured steps in ${STEP_CSV}." >&2
+    exit 1
+  fi
 done
 
 echo "[run_turn2_nsys] Completed all ${#ACTIVE_POINTS[@]} profiling point(s)."
