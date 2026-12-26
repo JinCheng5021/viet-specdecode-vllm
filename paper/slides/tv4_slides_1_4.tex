@@ -1,0 +1,199 @@
+% !TeX program = xelatex
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{array}
+
+\definecolor{PrimaryNavy}{HTML}{1B365D}
+\definecolor{AccentTeal}{HTML}{00796B}
+\definecolor{HighlightOrange}{HTML}{D55E00}
+\definecolor{SoftBg}{HTML}{F4F6F9}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{structure}{fg=PrimaryNavy}
+\setbeamercolor{frametitle}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block body}{bg=SoftBg}
+\setbeamercolor{item}{fg=AccentTeal}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title[Speculative Decoding tiếng Việt (TV4)]{Đánh giá Drafter và Tối ưu Speculative Decoding\\cho Tóm tắt \& Suy luận tiếng Việt trên Qwen3-8B}
+\subtitle{Phần trình bày TV4 (Slides 1--4): Động lực, Dữ liệu, Pilot \& Chất lượng Giải toán}
+\author{Thành \and Sơn \and Quang \and \textbf{Tín (TV4)} \and Hoàng}
+\institute{Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) --- 1x NVIDIA A100-PCIE-40GB, vLLM}
+\date{Tháng 12/2026}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 1: Title & Motivation
+% -----------------------------------------------------------------------------
+\begin{frame}{Bối cảnh \& Động lực nghiên cứu}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \begin{block}{Bài toán: Giải mã tuần tự bị nghẽn bộ nhớ}
+        \begin{itemize}
+          \item Sinh token tuần tự (autoregressive) buộc GPU đọc lại toàn bộ trọng số \texttt{Qwen3-8B} từ HBM ở mỗi bước $\rightarrow$ \textbf{memory-bound}.
+          \item \textbf{Đặc thù tiếng Việt:} Tokenizer \texttt{Qwen3-8B} tách \textbf{1,15--1,18} token/âm tiết lời văn và \textbf{2,02--3,17} token/cụm số hoặc biểu thức (đa subword tới \textbf{82,3\%} trên \texttt{XL-Sum}).
+          \item Speculative Decoding tăng tốc nhờ \emph{đoán $K$ token -- kiểm chứng song song $K{+}1$ vị trí}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \begin{block}{Lộ trình 3 bước của nhóm}
+        \begin{enumerate}
+          \item \textbf{Bước 1:} So sánh 4 thế hệ Drafter (\texttt{Small06B}, \texttt{EAGLE-3}, \texttt{DFlash}, \texttt{DSpark}) trên tiếng Việt.
+          \item \textbf{Bước 2:} Tối ưu 5 trục hệ thống (\texttt{B}, \texttt{K}/Adaptive, Quant, CUDA Graph, Ctx 1K--16K) \& profiling \texttt{nsys}.
+          \item \textbf{Bước 3:} Kiểm chứng Lossless \& đường biên Pareto Tốc độ -- Chất lượng (\texttt{BF16/W8A8/W4A16}).
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.6em}
+  \centering
+  \small\textbf{Hạ tầng đồng nhất:} 1x NVIDIA A100-PCIE-40GB (SM80) $\cdot$ Engine \texttt{vLLM} $\cdot$ Nhóm: Thành, Sơn, Quang, \textbf{Tín}, Hoàng
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 2: Frozen Vietnamese Datasets & Prompting Protocol
+% -----------------------------------------------------------------------------
+\begin{frame}{Bộ dữ liệu đóng băng \& Quy trình Prompting tiếng Việt}
+  \small
+  \begin{table}
+    \centering
+    \begin{tabular}{@{}llccc@{}}
+      \toprule
+      \textbf{Bộ dữ liệu} & \textbf{Tác vụ / Mục đích} & \textbf{$N$} & \textbf{Tầng (S/M/L)} & \textbf{Trung vị tok.} \\
+      \midrule
+      \texttt{xlsum\_vi\_300} & Tóm tắt báo BBC (Full) & 300 & 101 / 100 / 99 & 642,0 \\
+      \texttt{xlsum\_vi\_sweep64} & Tóm tắt (Sweep $\subset$ Full) & 64 & 22 / 21 / 21 & 637,0 \\
+      \texttt{global\_mgsm\_vi\_250} & Giải toán CoT (Full) & 250 & 85 / 82 / 83 & 74,5 \\
+      \texttt{global\_mgsm\_vi\_sweep64} & Giải toán (Sweep $\subset$ Full) & 64 & 22 / 21 / 21 & 73,5 \\
+      \texttt{pilot\_vigsm8k\_50} & Pilot chọn Thinking (0\% rò rỉ) & 50 & 17 / 17 / 16 & 72,5 \\
+      \texttt{longctx\_xlsum\_\{1k..16k\}} & Quét ngữ cảnh dài & 24/24/24/16 & --- & 1K--16K \\
+      \texttt{global\_mgsm\_en\_sweep64} & Đối chứng Anh--Việt & 64 & 22 / 21 / 21 & Khớp \texttt{sample\_id} \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+
+  \vspace{0.2em}
+  \begin{itemize}
+    \item \textbf{Dữ liệu sạch:} Chuẩn hóa Unicode NFC, LF; lọc trùng nhiều tầng giữa \texttt{vi\_gsm8k} và \texttt{Global-MGSM} (max Jaccard 4-gram ký tự \textbf{0,2086}, từ \textbf{0,3846}).
+    \item \textbf{Prompt YAML tách rời:} Tắt hẳn \texttt{--reasoning-parser} để giữ nguyên \texttt{<think>...</think>} trong \texttt{output\_text} và \texttt{output\_token\_ids}.
+    \item \textbf{Khóa chế độ:} Tóm tắt dùng \texttt{enable\_thinking=false} (\texttt{max\_tokens=384}); Toán chuẩn hóa dòng cuối \texttt{Đáp án cuối cùng: <số>} / \texttt{Final Answer: <number>} (bộ trích xuất 5 tầng + \texttt{Decimal}).
+  \end{itemize}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 3: Pilot Thinking & English Control MGSM-EN-64
+% -----------------------------------------------------------------------------
+\begin{frame}{Pilot Thinking (50 câu) \& Đối chứng Anh--Việt (\texttt{MGSM-EN-64})}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Pilot Thinking (\texttt{pilot\_vigsm8k\_50}, $B{=}1, T{=}0$)}
+        \footnotesize
+        \begin{tabular}{@{}lccc@{}}
+          \toprule
+          \textbf{Cấu hình} & \textbf{Pass@1} & \textbf{Trunc} & \textbf{Mean $\tau$} \\
+          \midrule
+          \texttt{base} (No/Think) & 86\% $\rightarrow$ \textbf{96\%} & 0\% / 4\% & --- \\
+          \texttt{small06b} & 86\% $\rightarrow$ \textbf{92\%} & 0\% / 4\% & 4,49 $\rightarrow$ 4,21 \\
+          \texttt{eagle3} & 86\% $\rightarrow$ \textbf{92\%} & 0\% / 4\% & 3,09 $\rightarrow$ \textbf{3,18} \\
+          \texttt{dflash} & 86\% $\rightarrow$ \textbf{92\%} & 0\% / 4\% & 3,24 $\rightarrow$ \textbf{3,42} \\
+          \texttt{dspark} & 86\% $\rightarrow$ \textbf{92\%} & 0\% / 4\% & 3,51 $\rightarrow$ \textbf{3,88} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item Tăng \textbf{$+6$ đến $+10$ pp} Pass@1, \textbf{0} câu suy giảm, \textbf{0\%} chữ Hán.
+          \item $\tau$ tăng ở cả 3 drafter hiện đại $\rightarrow$ \textbf{Chốt khóa \texttt{enable\_thinking=true}} (\texttt{max\_tokens=2048}).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{2. Đối chứng cặp \texttt{VI-64} vs.\ \texttt{EN-64} (\texttt{BF16})}
+        \footnotesize
+        \begin{tabular}{@{}lccc@{}}
+          \toprule
+          \textbf{Drafter} & \textbf{Pass@1 VI/EN} & \textbf{Mean $\tau$ VI/EN} & \textbf{Speedup} \\
+          \midrule
+          \texttt{base} & 90,6 / \textbf{95,3\%} & --- & 1,00$\times$ / 1,00$\times$ \\
+          \texttt{small06b} & 85,9 / \textbf{95,3\%} & 4,08 / 4,13 & 2,16$\times$ / 2,15$\times$ \\
+          \texttt{eagle3} & 85,9 / \textbf{95,3\%} & 3,14 / \textbf{3,53} & 2,08$\times$ / \textbf{2,35$\times$} \\
+          \texttt{dspark} & 85,9 / \textbf{95,3\%} & 3,77 / \textbf{4,19} & 2,98$\times$ / \textbf{3,32$\times$} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item \texttt{EN-64}: 61/64 đúng, \textbf{0} lỗi không cắt cụt, 4,69\% cắt cụt (VI: 12,50\% trên drafter).
+          \item Drafter ẩn (\texttt{EAGLE-3}, \texttt{DSpark}) hưởng lợi rõ trên tiếng Anh ($+0,39$/$+0,41$ $\tau$); \texttt{Small06B} gần bất biến.
+          \item Exact Match \texttt{EN-64}: \textbf{100\%} liên drafter, \textbf{0/60} đảo đáp án.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 4: Part 3A Lossless Verification & Part 3B Math Quality
+% -----------------------------------------------------------------------------
+\begin{frame}{Kiểm chứng Lossless (3A) \& Chất lượng Giải toán Bước 3B}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Phần 3A: Exact Match (\texttt{vllm\_api}, $B{=}1, T{=}0$)}
+        \footnotesize
+        \begin{tabular}{@{}llrrr@{}}
+          \toprule
+          \textbf{Mức nén} & \textbf{Tác vụ (N)} & \textbf{Seq EM} & \textbf{Med} & \textbf{Flip} \\
+          \midrule
+          \texttt{BF16} & Sum (300) & 48,67\% & 86,0 & --- \\
+          \texttt{BF16} & Math (250) & 14,00\% & 148,0 & \textbf{0/221} \\
+          \texttt{W4A16} & Sum (64) & 48,44\% & 77,0 & --- \\
+          \texttt{W4A16} & Math (64) & 12,50\% & 162,0 & 2/56 \\
+          \texttt{W8A8} & Sum (64) & 0,00\% & 22,0 & --- \\
+          \texttt{W8A8} & Math (64) & 0,00\% & 43,0 & \textbf{0/53} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item \textbf{0} lệch vị trí 0; \textbf{100,00\%} trùng khớp liên drafter ở cả 3 mức nén $\rightarrow$ sai khác do kernel GEMM vs.\ GEMV.
+          \item \texttt{W4A16} Marlin sát \texttt{BF16}; \texttt{W8A8} INT8 lệch sớm nhưng giữ \textbf{0/53} đảo đáp án không cắt cụt.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Phần 3B: \texttt{Global-MGSM} Full 250 ($B{=}1, T{=}0$)}
+        \footnotesize
+        \begin{tabular}{@{}lrrrr@{}}
+          \toprule
+          \textbf{Cấu hình} & \textbf{tok/s} & \textbf{Pass@1} & \textbf{Trunc} & \textbf{Hồi quy} \\
+          \midrule
+          \texttt{BF16 Base} & 75,2 & \textbf{88,8\%} & 8,0\% & --- \\
+          \texttt{BF16+DSpark} & 223,6 & 87,2\% & 9,6\% & \textbf{0} \\
+          \texttt{W8A8+DSpark} & 281,6 & \textbf{88,0\%} & 8,0\% & \textbf{0} \\
+          \texttt{W4A16+DSpark} & \textbf{372,6} & 85,6\% & 7,6\% & 6 \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.3em}
+        \begin{itemize}
+          \item \textbf{0,00\%} chữ Hán; lặp vòng $\le 0,40\%$; \textbf{0} lỗi parser trên mẫu không cắt cụt.
+          \item \textbf{W8A8+DSpark} là điểm cân bằng tối ưu: nhanh \textbf{3,75$\times$}, chỉ $-0,80$ pp, \textbf{0} hồi quy không cắt cụt.
+          \item \textbf{W4A16+DSpark} nhanh nhất (\textbf{4,96$\times$}) nhưng phát sinh 6 lỗi suy luận nhiều bước/biên mới.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}
