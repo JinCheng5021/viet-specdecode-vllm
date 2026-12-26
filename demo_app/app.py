@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+import re
 import sys
 import time
 from typing import Any
@@ -69,6 +70,9 @@ async def _stream_one_endpoint(
     before_spec = await _read_spec_counters(client, base_url) if is_optimized else None
     t_start = time.perf_counter()
     first_token_time: float | None = None
+    last_token_time: float | None = None
+    final_completion_tokens: int | None = None
+    final_metrics: dict[str, Any] | None = None
     last_render = 0.0
 
     try:
@@ -90,6 +94,13 @@ async def _stream_one_endpoint(
                 except json.JSONDecodeError:
                     continue
 
+                usage = chunk.get("usage")
+                if isinstance(usage, dict) and usage.get("completion_tokens") is not None:
+                    final_completion_tokens = int(usage["completion_tokens"])
+                metrics_obj = chunk.get("metrics")
+                if isinstance(metrics_obj, dict):
+                    final_metrics = metrics_obj
+
                 choices = chunk.get("choices") or []
                 if not choices:
                     continue
@@ -102,9 +113,14 @@ async def _stream_one_endpoint(
                 if first_token_time is None:
                     first_token_time = now
                     stats.ttft_ms = (first_token_time - t_start) * 1000.0
+                last_token_time = now
 
                 stats.text += piece
-                stats.tokens += 1
+                if is_optimized:
+                    # vLLM streaming gom nhiều token (~tau) vào một SSE chunk khi bật SpecDecode
+                    stats.tokens += max(1, len(re.findall(r"\S+", piece)))
+                else:
+                    stats.tokens += 1
                 stats.elapsed_s = now - t_start
 
                 decode_s = max(1e-6, now - first_token_time)
@@ -121,6 +137,21 @@ async def _stream_one_endpoint(
                     last_render = now
 
         stats.elapsed_s = time.perf_counter() - t_start
+        if final_completion_tokens is not None and final_completion_tokens > 0:
+            stats.tokens = final_completion_tokens
+
+        mean_itl_ms = final_metrics.get("mean_itl_ms") if final_metrics else None
+        if isinstance(mean_itl_ms, (int, float)) and mean_itl_ms > 0:
+            stats.tpot_ms = float(mean_itl_ms)
+            stats.tok_per_s = 1000.0 / stats.tpot_ms
+            srv_ttft = final_metrics.get("time_to_first_token_ms") if final_metrics else None
+            if isinstance(srv_ttft, (int, float)) and srv_ttft >= 0:
+                stats.ttft_ms = float(srv_ttft)
+        elif first_token_time is not None and stats.tokens > 1:
+            decode_s = max(1e-6, (last_token_time or time.perf_counter()) - first_token_time)
+            stats.tpot_ms = (decode_s / (stats.tokens - 1)) * 1000.0
+            stats.tok_per_s = (stats.tokens - 1) / decode_s
+
         if is_optimized and before_spec is not None:
             after_spec = await _read_spec_counters(client, base_url)
             if after_spec is not None:
@@ -128,6 +159,12 @@ async def _stream_one_endpoint(
                 d_acc = after_spec[1] - before_spec[1]
                 if d_drafts > 0:
                     stats.tau = 1.0 + (d_acc / d_drafts)
+        if is_optimized and stats.tau is None and final_metrics:
+            spec_obj = final_metrics.get("speculative_decoding")
+            if isinstance(spec_obj, dict):
+                srv_tau = spec_obj.get("mean_acceptance_length")
+                if isinstance(srv_tau, (int, float)) and srv_tau > 0:
+                    stats.tau = float(srv_tau)
 
         text_box.markdown(stats.text or "_Không có nội dung trả về._")
         render_fn()

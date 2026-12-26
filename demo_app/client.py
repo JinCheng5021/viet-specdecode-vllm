@@ -208,6 +208,7 @@ def build_chat_payload(
         "top_p": 1.0 if temperature == 0.0 else 0.95,
         "max_tokens": max_tokens,
         "stream": True,
+        "stream_options": {"include_usage": True},
         "chat_template_kwargs": {"enable_thinking": enable_thinking},
     }
 
