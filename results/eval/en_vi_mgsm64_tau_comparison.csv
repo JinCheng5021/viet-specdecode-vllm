@@ -1,0 +1,7 @@
+drafter,language,config_id,n_samples,mean_tau,median_tau,mean_output_tokens,mean_frag_ratio,mean_numeric_ratio,rho_output_token_len,rho_numeric_ratio,rho_frag_ratio,delta_tau_en_minus_vi
+small06b,vi,bf16__small06b__k5__b1__ctxstd__cg__t0__math,64,4.0788,4.0458,870.55,0.1806,0.266,0.0932,0.1699,0.075,
+small06b,en,bf16__small06b__k5__b1__ctxstd__cg__t0__math_en,64,4.1257,4.1384,914.19,0.0526,0.315,-0.3386,0.1143,0.3591,0.0469
+eagle3,vi,bf16__eagle3__k5__b1__ctxstd__cg__t0__math,64,3.1409,3.1323,870.55,0.1806,0.266,0.564,-0.1819,-0.195,
+eagle3,en,bf16__eagle3__k5__b1__ctxstd__cg__t0__math_en,64,3.5327,3.5168,914.19,0.0526,0.315,-0.0535,0.2132,0.1809,0.3918
+dspark,vi,bf16__dspark__k7__b1__ctxstd__cg__t0__math,64,3.7735,3.7989,870.55,0.1806,0.266,0.6143,-0.1812,-0.0732,
+dspark,en,bf16__dspark__k7__b1__ctxstd__cg__t0__math_en,64,4.186,4.187,914.19,0.0526,0.315,0.0657,0.1486,0.1559,0.4125

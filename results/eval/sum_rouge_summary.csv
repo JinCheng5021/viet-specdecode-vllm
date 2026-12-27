@@ -1,2 +1,5 @@
 config_id,target_quant,drafter,n_samples,rouge1_f1,rouge2_f1,rougel_f1,truncation_pct,mean_completion_tokens
 bf16__base__k0__b1__ctxstd__cg__t0__sum,bf16,base,300,21.2887,8.8601,13.851,0.0,160.65
+bf16__dspark__k7__b1__ctxstd__cg__t0__sum,bf16,dspark,300,21.2521,8.8002,13.8565,0.0,159.44
+w4a16__dspark__k7__b1__ctxstd__cg__t0__sum,w4a16,dspark,300,21.0398,8.6441,13.7638,0.0,158.14
+w8a8__dspark__k7__b1__ctxstd__cg__t0__sum,w8a8,dspark,300,21.5548,9.0657,14.097,0.0,153.4

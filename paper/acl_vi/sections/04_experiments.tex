@@ -82,10 +82,6 @@ Toán & Tỷ lệ tách subword & 0,032 & $-0,009$ & $-0,002$ & 0,013 \\
 \label{tab:vn_tau_corr}
 \end{table}
 
-% Mốc chuẩn BF16 baseline Bước 3B (n=300 XL-Sum, B=1, T=0):
-% - ROUGE-1=21.29, ROUGE-2=8.86, ROUGE-L=13.85, truncation=0.00%, mean_completion_tokens=160.65.
-% - Gemini Judge (gemini-3.5-flash-lite): faithfulness=4.8267, coverage=4.9467, naturalness=4.9900, overall=4.9211.
-
 \subsection{Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU}
 % Thành phân tích nsys & nút cổ chai phần cứng + Sơn phân tích các biểu đồ xu hướng sweep.
 
@@ -206,4 +202,40 @@ tốc ở hai drafter dùng biểu diễn ẩn---\texttt{EAGLE-3} ($3,14 \to 3,5
 $+0,39$; tăng tốc $2,07\times \to 2,35\times$) và \texttt{DSpark}
 ($3,77 \to 4,19$, $+0,41$; $2,94\times \to 3,32\times$)---trong khi mô hình nhỏ
 tiền huấn luyện đa ngữ \texttt{Qwen3-0.6B} gần như bất biến theo ngôn ngữ
-($4,08 \to 4,13$, $+0,05$; $2,13\times \to 2,15\times$).
+($4,08 \to 4,13$, $+0,05$; $2,13\times \to 2,15\times$). Phân tích đối chiếu ngôn ngữ
+(\texttt{en\_vi\_mgsm64}) lý giải trực tiếp chênh lệch này: trên cùng 64 đề
+toán, lời văn tiếng Việt tốn nhiều hơn 34,1\% tổng số token đầu vào so với tiếng
+Anh (4.419 so với 3.295 token; fertility lời văn 1,19 so với 1,05) và có tỷ lệ
+tách đa subword cao gấp $4,4\times$ (17,24\% so với 3,90\%), trong khi lời giải
+CoT tiếng Việt sinh ra cũng có độ phân mảnh từ cao gấp $3,4\times$ tiếng Anh
+(18,06\% so với 5,26\%).
+
+\paragraph{Chất lượng tóm tắt tiếng Việt khi lượng tử hóa.}
+Bảng~\ref{tab:sum_quality_pareto} tổng hợp điểm ROUGE-1/2/L âm tiết và giám khảo
+\texttt{gemini-3.5-flash-lite} trên trọn bộ 300 bài \texttt{XL-Sum} ở
+$B{=}1, T{=}0$ (tỷ lệ cắt cụt 0\% ở mọi cấu hình). Khi kết hợp \texttt{W4A16}
+(\texttt{Marlin}) với \texttt{DSpark} ($K{=}7$), tốc độ sinh tăng từ 74,9 lên
+177,0~tok/s (gấp $2,36\times$ mốc chuẩn BF16) trong khi chất lượng gần như giữ
+nguyên: ROUGE-L chỉ giảm $-0,09$ điểm ($13,85 \to 13,76$) và điểm Gemini Judge
+tổng hợp chỉ giảm $-0,018$ điểm ($4,921 \to 4,903$; trung thực $4,803$, bao phủ
+$4,927$, tự nhiên $4,980$). Ở cấu hình \texttt{W8A8} (\texttt{CUTLASS INT8}) +
+\texttt{DSpark}, tốc độ đạt 141,6~tok/s ($1,89\times$ mốc BF16) đồng thời giữ
+nguyên điểm Gemini Judge tổng hợp 4,921 (trung thực 4,830; bao phủ 4,943; tự
+nhiên 4,990) và đạt ROUGE-1/2/L 21,55 / 9,07 / 14,10.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Cấu hình ($B{=}1, T{=}0$)} & \textbf{tok/s} & \textbf{R-1 / R-2 / R-L} & \textbf{F / C / N} & \textbf{Judge} \\
+\midrule
+\texttt{BF16 Base} & 74,9 & 21,29 / 8,86 / 13,85 & 4,83 / 4,95 / 4,99 & 4,921 \\
+\texttt{BF16 + DSpark} & 110,7 & 21,25 / 8,80 / 13,86 & (kế thừa) & (kế thừa) \\
+\texttt{W8A8 + DSpark} & 141,6 & 21,55 / 9,07 / 14,10 & 4,83 / 4,94 / 4,99 & 4,921 \\
+\texttt{W4A16 + DSpark} & 177,0 & 21,04 / 8,64 / 13,76 & 4,80 / 4,93 / 4,98 & 4,903 \\
+\bottomrule
+\end{tabular}
+\caption{Tốc độ và chất lượng tóm tắt tiếng Việt trên \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% cắt cụt; \textbf{F/C/N}: Trung thực/Bao phủ/Tự nhiên).}
+\label{tab:sum_quality_pareto}
+\end{table}

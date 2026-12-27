@@ -18,7 +18,9 @@
    * **`03_methodology.tex`:** Bổ sung trích dẫn chuẩn `\citep{lin2004rouge}` và `\citep{zheng2023judge}` (đã khớp `custom.bib`), giải thích rõ lý do kết hợp ROUGE âm tiết với LLM-as-a-Judge do độ dài bản tham chiếu `XL-Sum` ngắn (31,3 âm tiết vs. tóm tắt 3–5 câu).
    * **`04_experiments.tex`:** Bổ sung 2 bảng LaTeX chuẩn `booktabs` (`tab:vn_fertility` và `tab:vn_tau_corr`) tổng hợp trọn bộ số liệu thực tế từ `vn_fertility_summary.csv` và `vn_tau_correlation.csv`.
    * **`05_discussion.tex`:** Bổ sung phân tích đối chiếu ROUGE (tác động lệch độ dài $4.1\times$) với Gemini Judge (`4.92/5`) và bằng chứng bảo toàn ROUGE dưới sai số dấu phẩy động BF16.
-4. **Live Dry-run & Chấm xong 300/300 mẫu Gold Baseline `bf16__base` với `gemini-3.5-flash-lite` *(đã hợp nhất vào `main` tại `62fa443`)*:**
+4. **Soạn sẵn bản nháp 4 slides thuyết trình phần TV5 (`paper/slides/hoang_slides.md`):**
+   * Hoàn thành khung nội dung + lời thoại cho 4 slides của Hoàng (Tokenizer Fertility, Tương quan $\tau$, Phương pháp đánh giá kép & Bảo toàn BF16, Bảng Pareto & Phân tích lỗi định tính từ `gemini_judge_raw.jsonl`), chừa sẵn các ô `[TBD Bước 2]` cho `W4A16` / `W8A8`.
+5. **Live Dry-run & Chấm xong 300/300 mẫu Gold Baseline `bf16__base` với `gemini-3.5-flash-lite` *(đã hợp nhất vào `main` tại `62fa443`)*:**
    * `results/eval/sum_judge_summary.csv`: `faithfulness = 4.8267`, `coverage = 4.9467`, `naturalness = 4.9900`, `overall = 4.9211` ($n=300$).
 
 ---

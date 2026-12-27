@@ -1,0 +1,189 @@
+% !TeX program = xelatex
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+\setotherlanguage{english}
+
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{graphicx}
+
+\definecolor{PrimaryNavy}{HTML}{1B365D}
+\definecolor{AccentTeal}{HTML}{00796B}
+\definecolor{HighlightOrange}{HTML}{D55E00}
+\definecolor{SoftBg}{HTML}{F4F6F9}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamercolor{structure}{fg=PrimaryNavy}
+\setbeamercolor{frametitle}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block title}{fg=white,bg=PrimaryNavy}
+\setbeamercolor{block body}{bg=SoftBg}
+\setbeamercolor{item}{fg=AccentTeal}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title[Speculative Decoding tiếng Việt (TV5)]{Đánh giá Drafter và Tối ưu Speculative Decoding\\cho Tóm tắt \& Suy luận tiếng Việt trên Qwen3-8B}
+\subtitle{Phần trình bày TV5 (Slides 17--20): Phân tích tiếng Việt, Tóm tắt \& Đường biên Pareto}
+\author{Thành \and Sơn \and Quang \and Tín \and \textbf{Hoàng (TV5)}}
+\institute{Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) --- 1x NVIDIA A100-PCIE-40GB, vLLM}
+\date{Tháng 12/2026}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 17: Tokenizer Fertility & Paired EN-VI Comparison
+% -----------------------------------------------------------------------------
+\begin{frame}{Phân tích Tokenizer \texttt{Qwen3-8B} \& Đối chiếu Việt--Anh}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{1. Fertility trên toàn tập Việt (\texttt{XL-Sum} \& \texttt{G-MGSM})}
+        \footnotesize
+        \begin{tabular}{@{}llcc@{}}
+          \toprule
+          \textbf{Tập} & \textbf{Nhóm đơn vị} & \textbf{Fertility} & \textbf{Đa sub.} \\
+          \midrule
+          \texttt{XL-Sum} & Âm tiết lời văn & \textbf{1,15} & 13,34\% \\
+          \texttt{XL-Sum} & Số / Biểu thức & \textbf{3,17} & \textbf{82,30\%} \\
+          \texttt{G-MGSM} & Âm tiết lời văn & \textbf{1,18} & 16,01\% \\
+          \texttt{G-MGSM} & Số / Biểu thức & \textbf{2,02} & \textbf{60,47\%} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.35em}
+        \begin{itemize}
+          \item Lời văn tiếng Việt gọn (\textbf{1,15--1,18} tok/âm tiết) nhờ từ điển \texttt{Qwen3-8B}.
+          \item Cụm số và biểu thức bị phân mảnh rất mạnh (\textbf{60,5--82,3\%}).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{2. Đối chiếu cặp \texttt{MGSM-VI-64} vs.\ \texttt{MGSM-EN-64}}
+        \footnotesize
+        \begin{tabular}{@{}lccc@{}}
+          \toprule
+          \textbf{Chỉ số (64 câu)} & \textbf{\texttt{VI-64}} & \textbf{\texttt{EN-64}} & \textbf{Chênh} \\
+          \midrule
+          Tổng token đề & \textbf{4.419} & 3.295 & \textbf{+34,1\%} \\
+          Fertility lời văn & 1,19 & 1,05 & \textbf{4,4$\times$} đa sub. \\
+          Phân mảnh CoT & 18,06\% & 5,26\% & \textbf{3,4$\times$} \\
+          $\tau$ (\texttt{E3} / \texttt{DS}) & 3,14 / 3,77 & \textbf{3,53 / 4,19} & \textbf{+0,39 / +0,41} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.35em}
+        \begin{itemize}
+          \item \texttt{Qwen3-0.6B} gần bất biến ($4,08 \to 4,13$).
+          \item Phân mảnh tiếng Việt làm hai drafter ẩn mất $\sim 0,4$ $\tau$.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 18: Linguistic Determinants of Acceptance Length tau
+% -----------------------------------------------------------------------------
+\begin{frame}{Đặc trưng Ngôn ngữ tiếng Việt quyết định Độ dài Chấp nhận $\tau$}
+  \small
+  \begin{table}
+    \centering
+    \begin{tabular}{@{}llrrrr@{}}
+      \toprule
+      \textbf{Tác vụ (N)} & \textbf{Đặc trưng ngôn ngữ ($\rho$ Spearman)} & \textbf{0.6B} & \textbf{EAGLE-3} & \textbf{DFlash} & \textbf{DSpark} \\
+      \midrule
+      Tóm tắt (300) & Mật độ trích xuất (\texttt{extractive\_density}) & +0,611 & \textbf{+0,749} & +0,688 & +0,672 \\
+      Tóm tắt (300) & Trùng lặp bigram (\texttt{ngram\_overlap\_2}) & +0,615 & \textbf{+0,732} & +0,668 & +0,681 \\
+      Tóm tắt (300) & Tỷ lệ tách đa subword (\texttt{vn\_subword\_frag}) & +0,189 & +0,196 & +0,208 & \textbf{+0,238} \\
+      Tóm tắt (300) & Độ dài bài nguồn (\texttt{source\_token\_len}) & $-0,178$ & $-0,230$ & $-0,201$ & $-0,189$ \\
+      \midrule
+      Giải toán (250) & Độ dài lời giải (\texttt{output\_token\_len}) & +0,072 & \textbf{+0,467} & \textbf{+0,512} & \textbf{+0,479} \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+
+  \vspace{0.2em}
+  \begin{itemize}
+    \item \textbf{Tóm tắt phụ thuộc mạnh vào kế thừa văn bản gốc:} Từ Q1 lên Q4 mật độ trích xuất, $\tau$ tăng từ $1,67 \to 2,16$ (\texttt{EAGLE-3}) và $1,73 \to 2,17$ (\texttt{DSpark}).
+    \item \textbf{Âm tiết đa subword tăng nhẹ $\tau$ ($\rho \approx +0,19\text{--}0,24$):} Khi token đầu của âm tiết mang dấu đã chốt, phần đuôi có tính tất định cao nên drafter đoán rất trúng.
+    \item \textbf{Giải toán phân hóa kiến trúc:} Ba drafter hidden-state/block tăng $\tau$ theo mẫu dẫn giải dài ($\rho \approx 0,47\text{--}0,51$), còn \texttt{0.6B} độc lập đi ngang ($+0,072$).
+  \end{itemize}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 19: Vietnamese Summarization Quality (ROUGE-vi & Gemini Judge)
+% -----------------------------------------------------------------------------
+\begin{frame}{Chất lượng Tóm tắt tiếng Việt (\texttt{ROUGE-vi} \& \texttt{Gemini Judge})}
+  \begin{columns}[T]
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Khung đánh giá kép (\texttt{eval\_nlp/sum\_eval/})}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{ROUGE-1/2/L âm tiết:} Unicode NFC $\to$ chữ thường $\to$ bỏ dấu câu $\to$ tách khoảng trắng (tái lập 100\%).
+          \item \textbf{Gemini Judge (\texttt{gemini-3.5-flash-lite}):} \texttt{T=0}, JSON Schema 3 tiêu chí (1--5) chống length bias ($\le 12$ RPM).
+          \item \textbf{Lệch độ dài $4,1\times$:} Tham chiếu \texttt{XL-Sum} dài \textbf{31,3} âm tiết vs.\ bản sinh 3--5 câu dài \textbf{127,4} âm tiết $\to$ cần Judge bên cạnh ROUGE.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \begin{block}{Kết quả \texttt{xlsum\_vi\_300} ($n{=}300, B{=}1, T{=}0$)}
+        \footnotesize
+        \begin{tabular}{@{}lccc@{}}
+          \toprule
+          \textbf{Cấu hình} & \textbf{tok/s} & \textbf{R-1/R-2/R-L} & \textbf{Judge} \\
+          \midrule
+          \texttt{BF16 Base} & 74,9 & 21,29 / 8,86 / 13,85 & \textbf{4,921} \\
+          \texttt{BF16+DSpark} & 110,7 & 21,25 / 8,80 / 13,86 & (kế thừa) \\
+          \texttt{W8A8+DSpark} & 141,6 & \textbf{21,55 / 9,07 / 14,10} & \textbf{4,921} \\
+          \texttt{W4A16+DSpark} & \textbf{177,0} & 21,04 / 8,64 / 13,76 & \textbf{4,903} \\
+          \bottomrule
+        \end{tabular}
+        \vspace{0.35em}
+        \begin{itemize}
+          \item \textbf{0,00\%} cắt cụt ở cả 4 cấu hình.
+          \item \textbf{W8A8+DSpark} nhanh \textbf{1,89$\times$}, giữ nguyên Judge \textbf{4,921/5}; \textbf{W4A16+DSpark} nhanh \textbf{2,36$\times$}, ROUGE-L giảm $-0,09$ và Judge đạt \textbf{4,903/5}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 20: Pareto Frontier & Conclusions
+% -----------------------------------------------------------------------------
+\begin{frame}{Đường biên Pareto \& Kết luận chung (A100-40GB)}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Đường biên Pareto Tốc độ -- Chất lượng}
+        \footnotesize
+        \begin{center}
+          \textit{[Chèn \texttt{results/figures/step3\_pareto\_frontier.pdf}]}
+        \end{center}
+        \begin{itemize}
+          \item \textbf{Tóm tắt ($B{=}1$):} \texttt{W4A16+DSpark} tối ưu Pareto (\textbf{177,0 tok/s}, \textbf{2,36$\times$}, Judge \textbf{4,903/5}).
+          \item \textbf{Giải toán ($B{=}1$):} \texttt{W8A8+DSpark} cân bằng nhất (\textbf{281,6 tok/s}, \textbf{3,75$\times$}, Pass@1 \textbf{88,0\%}, 0 hồi quy mới); \texttt{W4A16+DSpark} nhanh nhất (\textbf{372,6 tok/s}, \textbf{4,96$\times$}, 85,6\%).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{Kết luận \& Khuyến nghị triển khai}
+        \footnotesize
+        \begin{enumerate}
+          \item \textbf{Kiến trúc Drafter:} \texttt{DSpark} dẫn đầu tốc độ/$\tau$; \texttt{Adaptive Verification} (\texttt{TRITON\_ATTN}) kéo ngược điểm gãy compute-bound ở $B{=}32$.
+          \item \textbf{Nén + SpecDecode:} Bắt buộc giữ \texttt{lm\_head} và \texttt{drafter} ở \texttt{BF16} để bảo toàn chất lượng; headroom thu hẹp khi nén xuống \texttt{W4A16}.
+          \item \textbf{Khuyến nghị thực tế:}
+            \begin{itemize}
+              \item \textbf{Độ trễ đơn lẻ / Tóm tắt:} \texttt{W4A16 + DSpark}.
+              \item \textbf{Batch lớn / Suy luận chính xác:} \texttt{W8A8 + DSpark} (đạt 3.454 tok/s Toán ở $B{=}32$).
+            \end{itemize}
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

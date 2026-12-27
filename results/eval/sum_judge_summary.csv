@@ -1,2 +1,4 @@
 config_id,target_quant,drafter,n_samples,faithfulness_mean,coverage_mean,naturalness_mean,overall_mean
 bf16__base__k0__b1__ctxstd__cg__t0__sum,bf16,base,300,4.8267,4.9467,4.99,4.9211
+w4a16__dspark__k7__b1__ctxstd__cg__t0__sum,w4a16,dspark,300,4.8033,4.9267,4.98,4.9033
+w8a8__dspark__k7__b1__ctxstd__cg__t0__sum,w8a8,dspark,300,4.83,4.9433,4.99,4.9211
