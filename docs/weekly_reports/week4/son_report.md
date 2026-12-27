@@ -21,7 +21,10 @@
 3. **Điền bài báo ACL bản tiếng Anh & dịch sang bản tiếng Việt (không conflict với TV4/TV5):**
    * `paper/acl_en/sections/03_methodology.tex` & `paper/acl_vi/sections/03_methodology.tex`: Hoàn thiện mục *Serving Benchmark Harness and Profiling* (cửa sổ $[t_1, t_2]$, công thức vá $\text{TPOT}_{\text{ss}}$, lọc `in_sweep64`, giao thức `nsys` `node_only`).
    * `paper/acl_en/sections/04_experiments.tex` & `paper/acl_vi/sections/04_experiments.tex`: Hoàn thiện phần tốc độ/throughput **Bước 1** (nhúng `step1_tpot_speedup_b1_b8.pdf`, `step1_tau_alpha_greedy_vs_sampling.pdf`) và trọn bộ **Bước 2 + `nsys` + `MGSM-EN-64`** (nhúng `step2_bk_crossover.pdf`, `step2_triton_fixed_vs_adaptive.pdf`, `step2_quant_headroom.pdf`, `step2_cudagraph_vs_eager.pdf`, `step2_context_length_1k_16k.pdf`, `step2_mgsm_en_vs_vi.pdf`, `nsys_step_breakdown.pdf`, `nsys_hw_bottleneck.pdf`).
-4. **Hoàn thiện Slides 5–8 (`paper/slides/tv2_slides_5_8.md` & `paper/slides/tv2_slides_5_8.tex`):**
+4. **Hoàn thiện Đường biên Pareto thật (`analysis/system_plots/plot_pareto.py`):**
+   * Sau khi Thành merge `hoang` (`900/900` Gemini Judge & 4-config ROUGE-vi), đã chạy `plot_pareto.py` xuất `results/figures/step3_pareto_frontier.{pdf,png}` và `analysis/system_plots/step3_pareto_table.{csv,md,tex}` dùng đúng **Pass@1 đo thật `87,2%`** của `bf16__dspark` (Toán), ROUGE-L đo thật `13,86` và kế thừa Judge `4,921` (`W8A8 + DSpark` là điểm gối tối ưu: `281,6 tok/s`, `88,0%` Pass@1, `14,10` ROUGE-L, `4,921` Judge; `W4A16 + DSpark` đạt cực đại tốc độ `372,6 tok/s` Toán / `177,0 tok/s` Tóm tắt).
+   * Đã nhúng `step3_pareto_frontier.pdf` vào cuối `paper/acl_en/sections/04_experiments.tex` và `paper/acl_vi/sections/04_experiments.tex`.
+5. **Hoàn thiện Slides 5–8 (`paper/slides/tv2_slides_5_8.md` & `paper/slides/tv2_slides_5_8.tex`):**
    * Đúng chuẩn Marp + XeLaTeX Beamer 16:9 đồng bộ với `tv4_slides_1_4` (kèm speaker notes cho từng slide).
 
 ---
@@ -49,7 +52,6 @@
 
 ---
 
-## 5. Việc còn lại (sau khi `origin/hoang` merge vào `main`)
+## 5. Việc còn lại (mốc tổng duyệt & nộp bài 30/12 – 03/01)
 
-* Pull `origin/main` sau khi Hoàng merge PR, chạy `uv run python -m analysis.system_plots.plot_pareto` xuất `results/figures/step3_pareto_frontier.{pdf,png}` và `analysis/system_plots/step3_pareto_table.{csv,md,tex}` lên nhánh `son`.
-* Phối hợp Quang (TV3) rà soát tổng số trang PDF ACL (`<= 10 trang`), caption Tab 2 `demo_app/` và tổng duyệt thuyết trình ngày 30/12.
+* Phối hợp Quang (TV3) kiểm tra hiển thị đầy đủ 14/14 ảnh `.png` trên Tab 2 `demo_app/` (kể cả `step3_pareto_frontier.png`), căn tổng số trang PDF ACL (`<= 10 trang`) trên Overleaf và tổng duyệt thuyết trình ngày 30/12.

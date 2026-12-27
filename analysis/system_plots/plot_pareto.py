@@ -168,15 +168,17 @@ def plot_pareto_frontier(df: pd.DataFrame, out_dir: Path) -> list[Path]:
                 zorder=4,
                 label=r["label"],
             )
+            y_off = -15 if (r["target_quant"] == "w4a16" or idx % 2 == 0) else 9
             ax.annotate(
                 r["label"],
                 xy=(xv, yv),
-                xytext=(0, -14 if idx % 2 == 0 else 8),
+                xytext=(0, y_off),
                 textcoords="offset points",
                 ha="center",
                 fontsize=7.5,
                 color=color,
                 fontweight="bold" if p_mask[idx] else "normal",
+                bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.78},
             )
 
         # Connect Pareto-optimal frontier points sorted by speed
@@ -229,7 +231,7 @@ def export_pareto_tables(df: pd.DataFrame, out_dir: Path) -> list[Path]:
         m_spd = _fmt_opt(float(r["math_speed_tok_s"]), ".1f")
         p1 = _fmt_opt(float(r["math_pass_at_1_pct"]), ".1f")
         rl = _fmt_opt(float(r["sum_rougel_f1"]), ".2f")
-        jg = _fmt_opt(float(r["sum_judge_overall"]), ".2f")
+        jg = _fmt_opt(float(r["sum_judge_overall"]), ".3f")
         md_lines.append(f"| {r['label']} | {s_spd} | {m_spd} | {p1} | {rl} | {jg} |")
         tex_lines.append(
             f"{r['label']} & {s_spd.replace('—', '--')} & {m_spd.replace('—', '--')} & "
