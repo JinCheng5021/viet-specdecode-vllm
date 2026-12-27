@@ -290,7 +290,15 @@ def group_csv_files(files: list[Path]) -> dict[str, list[Path]]:
         name = path.name.lower()
         if any(
             k in name
-            for k in ("system_summary", "step1_", "step2_", "step3_", "breakdown", "bottleneck")
+            for k in (
+                "system_summary",
+                "step1_",
+                "step2_",
+                "step3_",
+                "nsys",
+                "breakdown",
+                "bottleneck",
+            )
         ):
             groups["Hiệu năng hệ thống & Profiling GPU"].append(path)
         elif any(k in name for k in ("math", "exact_match", "pilot")):
@@ -319,7 +327,12 @@ def compute_step1_highlights() -> dict[str, str]:
     best_sum: tuple[float, str, str] | None = None
     for row in sys_rows:
         cid = row.get("config_id", "")
-        if row.get("dataset_scope") != "full" or "__b1__" not in cid or "__t0__" not in cid:
+        if (
+            row.get("dataset_scope") != "full"
+            or not cid.startswith("bf16__")
+            or "__b1__" not in cid
+            or "__t0__" not in cid
+        ):
             continue
         try:
             speedup = float(row.get("actual_speedup") or 0.0)

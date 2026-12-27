@@ -45,6 +45,7 @@ def test_dashboard_reads_real_step1_csvs_and_ignores_dry_run() -> None:
         "system_summary.csv",
         "step_breakdown.csv",
         "hw_bottleneck.csv",
+        "nsys_summary_table.csv",
         "exact_match_summary.csv",
         "math_eval_summary.csv",
         "math_en_eval_summary.csv",
@@ -63,6 +64,8 @@ def test_dashboard_reads_real_step1_csvs_and_ignores_dry_run() -> None:
 
     grouped = demo_client.group_csv_files(csvs)
     assert len(grouped) == 3
+    systems_csvs = {p.name for p in grouped["Hiệu năng hệ thống & Profiling GPU"]}
+    assert "nsys_summary_table.csv" in systems_csvs
 
     highlights = demo_client.compute_step1_highlights()
     assert "best_math" in highlights
