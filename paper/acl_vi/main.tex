@@ -1,10 +1,9 @@
 % !TeX program = xelatex
 \documentclass[11pt]{article}
 
-% Nhớ tải file acl.sty từ https://github.com/acl-org/acl-style-files
-% (hoặc lấy từ mẫu ACL trên Overleaf) đặt cạnh file main.tex này.
-% Trên Overleaf nhớ chỉnh Compiler sang XeLaTeX để gõ tiếng Việt không lỗi font.
-\usepackage[review]{acl}
+% acl.sty và acl_natbib.bst đã có sẵn cạnh file main.tex này.
+% Trên Overleaf chọn Compiler = XeLaTeX; dùng [preprint] để hiện tên nhóm và số trang.
+\usepackage[preprint]{acl}
 
 % --- Hỗ trợ tiếng Việt chuẩn Unicode cho XeLaTeX ---
 \usepackage{fontspec}
@@ -22,7 +21,6 @@
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{amssymb}
-\usepackage{hyperref}
 
 \title{Đánh giá các phương pháp Drafter và tối ưu cấu hình Speculative Decoding\\
 cho tác vụ Tóm tắt và Suy luận tiếng Việt trên mô hình Qwen3-8B với vLLM}

@@ -1,10 +1,9 @@
 % !TeX program = pdflatex
 \documentclass[11pt]{article}
 
-% Nhớ tải file acl.sty từ https://github.com/acl-org/acl-style-files
-% (hoặc lấy từ mẫu ACL trên Overleaf) rồi đặt cạnh file main.tex này để biên dịch.
-% Khi nộp bản cuối thì đổi [review] thành [final] nhé.
-\usepackage[review]{acl}
+% acl.sty và acl_natbib.bst đã có sẵn cạnh file main.tex này.
+% Dùng [preprint] để hiện đầy đủ tên 5 thành viên và số trang (đổi [final] nếu ẩn số trang).
+\usepackage[preprint]{acl}
 
 \usepackage{times}
 \usepackage{latexsym}
@@ -16,7 +15,6 @@
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{amssymb}
-\usepackage{hyperref}
 
 \title{Evaluating Drafter Architectures and Optimizing Speculative Decoding\\
 for Vietnamese Summarization and Reasoning on Qwen3-8B with vLLM}

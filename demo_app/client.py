@@ -19,6 +19,7 @@ PROMPTS_DIR = REPO_ROOT / "configs" / "prompts"
 FROZEN_DIR = REPO_ROOT / "data" / "frozen"
 FIGURES_DIR = REPO_ROOT / "results" / "figures"
 SYSTEM_PLOTS_DIR = REPO_ROOT / "analysis" / "system_plots"
+PROFILING_DIR = REPO_ROOT / "profiling"
 PLOT_DIRS = (FIGURES_DIR, SYSTEM_PLOTS_DIR)
 SYSTEM_SUMMARY_CSV = REPO_ROOT / "results" / "system_summary.csv"
 EVAL_DIR = REPO_ROOT / "results" / "eval"
@@ -34,12 +35,17 @@ STEP1_EXPECTED_PLOTS: tuple[tuple[str, str], ...] = (
 
 PLOT_LABELS: dict[str, str] = {
     **dict(STEP1_EXPECTED_PLOTS),
-    "step2_batch_k_crossover": "Bước 2 — Điểm gãy Batch Size × Độ sâu K",
-    "step2_adaptive_vs_fixed": "Bước 2 — DSpark Fixed-K vs. Adaptive Verification",
-    "step2_quant_headroom": "Bước 2 — Quantization (BF16 / W4A16 / W8A8) & Speedup Headroom",
-    "step2_cg_ctx": "Bước 2 — CUDA Graph vs. Eager & Context Length 1K–16K",
-    "nsys_breakdown": "Bước 2 — Phân rã thời gian GPU (Draft / Verify / CPU overhead)",
-    "pareto_frontier": "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng tiếng Việt",
+    "step2_batch_scaling_b1_b32": "Bước 2 — Mở rộng Batch Size B=1..32 (TPOT, Throughput & Speedup)",
+    "step2_bk_crossover": "Bước 2 — Điểm gãy theo tải B × (K+1) & Quét độ sâu K",
+    "step2_triton_fixed_vs_adaptive": "Bước 2 — DSpark Fixed-K vs. Adaptive Verification (TRITON_ATTN)",
+    "step2_quant_tpot_throughput": "Bước 2 — TPOT & Thông lượng theo mức Quant (BF16 / W4A16 / W8A8)",
+    "step2_quant_headroom": "Bước 2 — Thu hẹp dư địa tăng tốc (Speedup Headroom) khi nén Quant",
+    "step2_cudagraph_vs_eager": "Bước 2 — Đối chiếu CUDA Graph vs. Eager Mode (B=1 và B=8)",
+    "step2_context_length_1k_16k": "Bước 2 — Ảnh hưởng độ dài ngữ cảnh 1K–16K (KV Cache)",
+    "step2_mgsm_en_vs_vi": "Bước 2 — Đối chứng cặp tiếng Anh vs. tiếng Việt (MGSM-EN-64 vs. VI-64)",
+    "nsys_step_breakdown": "Profiling nsys — Phân rã thời gian GPU (Draft / Verify / CPU overhead)",
+    "nsys_hw_bottleneck": "Profiling nsys — Nút cổ chai phần cứng (DRAM BW%, Tensor Core%, GEMM/Attn)",
+    "step3_pareto_frontier": "Bước 3 — Đường biên Pareto Tốc độ – Chất lượng tiếng Việt",
 }
 
 TASK_CONFIG: dict[str, dict[str, Any]] = {
@@ -261,7 +267,7 @@ def collect_csv_files() -> list[Path]:
     if SYSTEM_SUMMARY_CSV.exists():
         candidates.append(SYSTEM_SUMMARY_CSV)
     # Chỉ đọc trực tiếp trong các thư mục chuẩn, không đi sâu vào dry_run/
-    for folder in (FIGURES_DIR, EVAL_DIR, SYSTEM_PLOTS_DIR):
+    for folder in (FIGURES_DIR, EVAL_DIR, SYSTEM_PLOTS_DIR, PROFILING_DIR):
         if folder.exists():
             candidates.extend(sorted(folder.glob("*.csv")))
     unique: list[Path] = []
@@ -276,14 +282,17 @@ def collect_csv_files() -> list[Path]:
 
 def group_csv_files(files: list[Path]) -> dict[str, list[Path]]:
     groups: dict[str, list[Path]] = {
-        "Hiệu năng hệ thống (Bước 1 & 2)": [],
+        "Hiệu năng hệ thống & Profiling GPU": [],
         "Đánh giá Toán & Kiểm chứng Lossless": [],
         "Đánh giá Tóm tắt & Phân tích tiếng Việt": [],
     }
     for path in files:
         name = path.name.lower()
-        if any(k in name for k in ("system_summary", "step1_", "step2_", "breakdown", "bottleneck")):
-            groups["Hiệu năng hệ thống (Bước 1 & 2)"].append(path)
+        if any(
+            k in name
+            for k in ("system_summary", "step1_", "step2_", "step3_", "breakdown", "bottleneck")
+        ):
+            groups["Hiệu năng hệ thống & Profiling GPU"].append(path)
         elif any(k in name for k in ("math", "exact_match", "pilot")):
             groups["Đánh giá Toán & Kiểm chứng Lossless"].append(path)
         else:
