@@ -123,7 +123,17 @@ giải toán ở Bước~1 và Bước~2, và \texttt{enable\_thinking=false}
 (\texttt{summarization.yaml}, \texttt{max\_tokens=384}) cho tác vụ tóm tắt.
 
 \subsection{Hệ thống đo đạc hiệu năng và Profiling GPU}
-% Sơn & Thành dịch phần này từ paper/acl_en/sections/03_methodology.tex.
+\label{subsec:serving_harness}
+
+Toàn bộ 184 lượt chạy benchmark chính thức và 8 điểm chụp profiling phần cứng được thực thi trên một GPU \texttt{NVIDIA A100-PCIE-40GB} (SM80) độc lập gắn cố định vào socket CPU NUMA cục bộ bằng \texttt{taskset}, vận hành trên \texttt{vLLM~0.34.0} (\texttt{torch~2.14.0+cu132}) với các cờ \texttt{--disable-prefix-caching}, \texttt{--generation-config vllm}, \texttt{gpu\_memory\_utilization=0.9}, \texttt{VLLM\_USE\_FLASHINFER\_SAMPLER=0} (đảm bảo đối xứng nhân sampling Triton giữa baseline và các drafter) và \texttt{--enable-per-request-metrics} (đã xác minh sai số throughput $<0,25\%$ ở $B{=}32$). Nhằm tách sạch pha khởi động và xả đuôi mà không gây thiên vị độ dài, client bất đồng bộ (\texttt{benchmarks/run\_bench.py}) duy trì mức đồng thời cố định $B \in \{1, 2, 4, 8, 16, 32\}$ sau $\max(4, B)$ yêu cầu làm nóng và kiểm tra \texttt{/metrics} cho đến khi \texttt{vllm:num\_requests\_running} đạt $\min(B, N_{\text{pending}})$ rồi mới mở cửa sổ trạng thái ổn định $[t_1, t_2]$ (đóng ngay khi hàng đợi gửi phía client về 0, với $N_{\text{req}}(B)=\max(64, 4B)$ lặp $2\times$ tập \texttt{sweep64} ở $B{=}32$ theo khóa duy nhất \texttt{req\_uid} hỗ trợ resume). Toàn bộ lượt chạy $B \ge 2$ đều thỏa mãn chuẩn hợp lệ $B_{\text{eff}} \ge 0,9B$.
+
+Do metric \texttt{inter\_token\_latency\_seconds} của vLLM chỉ ghi nhận một lần cho mỗi bước giải mã ngay cả khi bước đó chấp nhận $\tau$ token, tỷ số $\Delta\text{sum}/\Delta\text{count}$ phản ánh độ trễ theo bước (\texttt{ss\_step\_ms}) chứ không phải theo token. Chúng tôi tính độ trễ ổn định chính xác trên từng token bằng:
+\begin{equation}
+\text{TPOT}_{\text{ss}} = \frac{\Delta(\texttt{inter\_token\_latency\_seconds\_sum})}{\Delta(\texttt{generation\_tokens\_total}) - \Delta(\texttt{ttft\_count})} \times 1000.
+\end{equation}
+Chỉ số TPOT chính dùng trung bình cấp yêu cầu (\texttt{pr\_tpot\_mean\_ms}) tại $B{=}1$ và $\text{TPOT}_{\text{ss}}$ tại $B \ge 2$. Khi đối chiếu các lượt \texttt{full} ở $B{=}1$ với các lượt \texttt{sweep64} ở $B \ge 2$ trong Bước~2 (cũng như cặp đối chứng \texttt{MGSM-EN-64}), dữ liệu thô ở $B{=}1$ được lọc chặt theo cờ \texttt{in\_sweep64 == true} ($n{=}64$) để loại bỏ hoàn toàn sai lệch thành phần mẫu.
+
+Để truy vết nút cổ chai phần cứng, chúng tôi chụp 40 bước giải mã ổn định tại 8 cấu hình đại diện bằng NVIDIA Nsight Systems (\texttt{--cuda-graph-trace=node}, bộ đếm phần cứng \texttt{ga100}, đồng hồ \texttt{CLOCK\_MONOTONIC}, đã xác minh độ lệch chỉ $+0,51\%$ so với chế độ \texttt{graph}) và bóc tách trực tiếp SQLite (\texttt{profiling/parse\_nsys\_sqlite.py}) trong đúng cửa sổ $[t_{\text{start}}, t_{\text{end}}]$ thành thời gian cộng tính từng pha (\texttt{draft\_ms}, \texttt{verify\_ms}, \texttt{cpu\_overhead\_ms}, sai số tổng $<0,05\text{ ms}$) và mức độ sử dụng tài nguyên (\texttt{dram\_bw\_pct}, \texttt{sm\_active\_pct}, \texttt{tensor\_core\_pct} cùng thời gian nhóm kernel GEMM, Attention và phụ trợ).
 
 \subsection{Các chỉ số đánh giá}
 \label{subsec:eval_metrics}

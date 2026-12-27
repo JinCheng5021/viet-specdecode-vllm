@@ -1,0 +1,16 @@
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{l ccccc}
+\toprule
+Configuration & TPOT VI / EN (ms) & Speedup VI / EN & $\tau$ VI / EN ($\Delta$) & $\alpha$ VI / EN & Pass@1 VI / EN (\%) \\
+\midrule
+Baseline (Qwen3-8B BF16) & 13.31 / 13.38 & 1.00$\times$ / 1.00$\times$ & -- / -- & -- / -- & 90.62 / 95.31 \\
+Small Draft (Qwen3-0.6B) & 6.25 / 6.21 & 2.13$\times$ / 2.15$\times$ & 4.08 / 4.13 (+0.05) & 0.616 / 0.625 & 85.94 / 95.31 \\
+EAGLE-3 & 6.43 / 5.69 & 2.07$\times$ / 2.35$\times$ & 3.14 / 3.53 (+0.39) & 0.428 / 0.506 & 85.94 / 95.31 \\
+DSpark & 4.53 / 4.03 & 2.94$\times$ / 3.32$\times$ & 3.77 / 4.19 (+0.41) & 0.396 / 0.455 & 85.94 / 95.31 \\
+\bottomrule
+\end{tabular}
+\caption{Paired cross-lingual comparison on the exact 64 \texttt{Global-MGSM} problems (\texttt{MGSM-VI-64} vs.\ \texttt{MGSM-EN-64}, BF16, $B{=}1, T{=}0$).}
+\label{tab:mgsm_en_vi_control}
+\end{table*}
