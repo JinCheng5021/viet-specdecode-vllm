@@ -366,3 +366,16 @@ def test_real_nsys_8_points_and_real_en_vi_control(tmp_path: Path):
         "step2_mgsm_en_vs_vi_table.md",
         "step2_mgsm_en_vs_vi_table.tex",
     }.issubset({p.name for p in envi_created})
+
+    # Also test plot_pareto on the real merged eval CSVs (verifying 87.2% measured Pass@1)
+    real_pareto = build_pareto_dataframe(
+        summary_csv=REAL_SUMMARY_CSV,
+        math_csv=REPO_ROOT / "results" / "eval" / "math_eval_summary.csv",
+        rouge_csv=REPO_ROOT / "results" / "eval" / "sum_rouge_summary.csv",
+        judge_csv=REPO_ROOT / "results" / "eval" / "sum_judge_summary.csv",
+    )
+    assert len(real_pareto) == 4
+    ds_p = real_pareto[(real_pareto["target_quant"] == "bf16") & (real_pareto["drafter"] == "dspark")].iloc[0]
+    assert ds_p["math_pass_at_1_pct"] == pytest.approx(87.2)
+    assert ds_p["sum_rougel_f1"] == pytest.approx(13.8565)
+    assert ds_p["sum_judge_overall"] == pytest.approx(4.9211)

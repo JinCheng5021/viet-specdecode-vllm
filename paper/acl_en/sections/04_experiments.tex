@@ -318,3 +318,12 @@ Gemini Judge overall score identically at 4.921 (faithfulness 4.830, coverage
 \caption{Vietnamese summarization speed and quality on \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% truncation; \textbf{F/C/N}: Faithfulness/Coverage/Naturalness).}
 \label{tab:sum_quality_pareto}
 \end{table}
+
+Figure~\ref{fig:step3_pareto} synthesizes the unified Vietnamese speed--quality Pareto frontier across both tasks ($B{=}1, T{=}0$), confirming that \textbf{\texttt{W8A8 + DSpark}} forms the balanced knee point (281.6~tok/s, 88.0\% Pass@1, 14.10 ROUGE-L, 4.921 Judge) while \textbf{\texttt{W4A16 + DSpark}} defines the maximum-speed frontier (372.6~tok/s math, 177.0~tok/s sum).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{../../results/figures/step3_pareto_frontier.pdf}
+\caption{Speed--quality Pareto frontier on Vietnamese mathematical reasoning (\texttt{Global-MGSM}, using measured 87.2\% Pass@1 for \texttt{BF16 + DSpark}) and summarization (\texttt{XL-Sum} ROUGE-L and \texttt{gemini-3.5-flash-lite} Judge, $B{=}1, T{=}0$).}
+\label{fig:step3_pareto}
+\end{figure*}

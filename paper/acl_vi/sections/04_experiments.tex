@@ -315,3 +315,12 @@ nhiên 4,990) và đạt ROUGE-1/2/L 21,55 / 9,07 / 14,10.
 \caption{Tốc độ và chất lượng tóm tắt tiếng Việt trên \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% cắt cụt; \textbf{F/C/N}: Trung thực/Bao phủ/Tự nhiên).}
 \label{tab:sum_quality_pareto}
 \end{table}
+
+Hình~\ref{fig:step3_pareto} tổng hợp đường biên Pareto tốc độ -- chất lượng trên cả hai tác vụ tiếng Việt ($B{=}1, T{=}0$), khẳng định \textbf{\texttt{W8A8 + DSpark}} là điểm cân bằng tối ưu (281,6~tok/s, 88,0\% Pass@1, 14,10 ROUGE-L, 4,921 Judge) còn \textbf{\texttt{W4A16 + DSpark}} xác lập cực đại tốc độ (372,6~tok/s toán, 177,0~tok/s tóm tắt).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{../../results/figures/step3_pareto_frontier.pdf}
+\caption{Đường biên Pareto tốc độ -- chất lượng trên giải toán tiếng Việt (\texttt{Global-MGSM}, sử dụng Pass@1 đo thật 87,2\% cho \texttt{BF16 + DSpark}) và tóm tắt (\texttt{XL-Sum} ROUGE-L và giám khảo \texttt{gemini-3.5-flash-lite}, $B{=}1, T{=}0$).}
+\label{fig:step3_pareto}
+\end{figure*}
