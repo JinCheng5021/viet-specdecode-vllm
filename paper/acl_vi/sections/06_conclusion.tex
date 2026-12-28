@@ -1,8 +1,6 @@
 \section{Kết luận và Hạn chế}
 \label{sec:conclusion}
 
-% Hoàng & Quang dịch phần Kết luận từ bản tiếng Anh, giữ gọn trong giới hạn 10 trang ACL.
-
 Chúng tôi đã đánh giá có hệ thống bốn thế hệ drafter giải mã suy đoán và năm
 trục tối ưu hệ thống cho hai tác vụ tiếng Việt: tóm tắt văn bản (\texttt{XL-Sum})
 và giải toán suy luận nhiều bước (\texttt{Global-MGSM}) trên mô hình
@@ -30,8 +28,16 @@ Gemini Judge giảm $-0,018$; $4,96\times$ trên toán với 85,60\% Pass@1), tr
 khi \texttt{W8A8 + DSpark} đạt điểm cân bằng tối ưu giữa độ chính xác và thông
 lượng lô lớn (88,00\% Pass@1 toán với 0 hồi quy không cắt cụt mới,
 3.453,6~tok/s ở $B{=}32$, 21,55 ROUGE-1 và giữ nguyên 4,921/5 Gemini Judge
-trên tóm tắt).
-% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
+trên tóm tắt). Trên Trục~3--4 và phân tích Nsight Systems, CUDA Graph đóng vai
+trò then chốt với drafter tuần tự (\texttt{Qwen3-0.6B} chậm đi $3,55\times$--$3,62\times$
+khi dùng \texttt{--enforce-eager} so với mức $1,39\times$--$1,45\times$ của
+\texttt{DSpark}), trong khi ngữ cảnh dài ($1\text{K}\text{--}16\text{K}$) làm thời gian
+Attention tăng $12,8\times$ và giảm $\tau$ của \texttt{DSpark} ($1,88 \to 1,26$),
+đòi hỏi tắt giải mã suy đoán sau ngưỡng $8\text{K}$ ($B{=}1$) hoặc $4\text{K}$
+($B{=}4$). Phân rã phần cứng xác nhận việc tăng kích thước lô dịch chuyển A100 từ
+nghẽn băng thông bộ nhớ ($74,0\%$ DRAM tại $B{=}1$) sang bão hòa tính toán
+($45,8\%$ Tensor Core tại $B{=}16$), đồng thời giải thích nguyên nhân \texttt{W4A16}
+co hẹp dư địa tăng tốc khi tỷ trọng pha draft \texttt{BF16} tăng lên $33,3\%$.
 
 \paragraph{Hạn chế.}
 Thực nghiệm hiện tại mới đánh giá một họ mô hình đích 8B (\texttt{Qwen/Qwen3-8B})

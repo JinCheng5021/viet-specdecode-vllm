@@ -1,8 +1,6 @@
 % !TeX program = pdflatex
 \documentclass[11pt]{article}
 
-% acl.sty và acl_natbib.bst đã có sẵn cạnh file main.tex này.
-% Dùng [preprint] để hiện đầy đủ tên 5 thành viên và số trang (đổi [final] nếu ẩn số trang).
 \usepackage[preprint]{acl}
 
 \usepackage{times}
@@ -22,15 +20,14 @@ for Vietnamese Summarization and Reasoning on Qwen3-8B with vLLM}
 \author{
   Thanh \and Son \and Quang \and Tin \and Hoang \\
   Course Project: Natural Language Processing \\
-  \texttt{\{team-emails\}@university.edu.vn}
+  \texttt{https://github.com/JinCheng5021/viet-specdecode-vllm}
 }
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% TODO: Điền thêm con số speedup và chất lượng thực tế vào đây sau khi chạy xong Bước 1--3.
-Speculative decoding accelerates autoregressive Large Language Model (LLM) inference by pairing a lightweight drafter with parallel target-model verification. While extensively benchmarked on English, its behavior on morphologically distinct, diacritic-rich languages such as Vietnamese remains underexplored. In this work, we systematically evaluate four generations of speculative drafters---an independent small draft model (\texttt{Qwen3-0.6B}), \textbf{EAGLE-3}, \textbf{DFlash}, and \textbf{DSpark}---on \texttt{Qwen/Qwen3-8B} served via vLLM over an NVIDIA A100-40GB GPU across two contrasting Vietnamese tasks: abstractive summarization (\texttt{XL-Sum}) and multi-step mathematical reasoning (\texttt{Global-MGSM}). We further sweep five serving axes (batch size, draft depth $K$/Adaptive Verification, quantization across BF16/W4A16/W8A8, CUDA Graph, and context length up to 16K), profile GPU hardware bottlenecks with Nsight Systems, verify lossless token preservation, and map the Vietnamese speed--quality Pareto frontier.
+Speculative decoding accelerates autoregressive Large Language Model (LLM) inference by pairing a lightweight drafter with parallel target-model verification. While extensively benchmarked on English, its behavior on diacritic-rich languages such as Vietnamese remains underexplored. We present a systematic evaluation of four speculative drafter generations---\texttt{Qwen3-0.6B}, \textbf{EAGLE-3}, \textbf{DFlash}, and \textbf{DSpark}---on \texttt{Qwen/Qwen3-8B} served with \texttt{vLLM~0.34.0} on an NVIDIA A100-40GB GPU across Vietnamese abstractive summarization (\texttt{XL-Sum}, $N{=}300$) and mathematical reasoning (\texttt{Global-MGSM}, $N{=}250$). On \texttt{BF16} ($B{=}1$), \texttt{DSpark} ($K{=}7$) achieves \textbf{2.98$\times$} speedup on math ($\tau{=}3.80$) and \textbf{1.48$\times$} on summarization ($\tau{=}1.94$), whereas paired English--Vietnamese control shows hidden-state drafters lose ${\sim}0.4$ accepted tokens on Vietnamese due to 34.1\% higher input length and $3.4\times$ higher Chain-of-Thought subword fragmentation. Sweeping batch size ($1\text{--}32$), depth $K$/Adaptive Verification, quantization (\texttt{BF16}/\texttt{W4A16}/\texttt{W8A8}), CUDA Graphs, and context length ($1\text{K}\text{--}16\text{K}$) alongside Nsight Systems profiling reveals where high batching and long contexts erase speculative gains, while \texttt{DSpark} Adaptive Verification recovers positive speedup at $B{=}32$. Finally, keeping \texttt{lm\_head} and drafters in \texttt{BF16} preserves Vietnamese quality along the speed--quality Pareto frontier: \texttt{W8A8 + DSpark} delivers 3,453.6~tok/s at $B{=}32$ with 88.00\% math Pass@1 and 4.921/5 Gemini Judge on summarization, while \texttt{W4A16 + DSpark} reaches peak single-request speed ($4.96\times$ math, $2.36\times$ summarization).
 \end{abstract}
 
 \input{sections/01_introduction}

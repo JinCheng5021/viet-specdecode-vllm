@@ -1,8 +1,6 @@
 \section{Conclusion and Limitations}
 \label{sec:conclusion}
 
-% Hoàng & Quang chốt phần Kết luận ở đây. Nhớ căn lại hình/bảng sao cho tổng bài tối đa 10 trang ACL.
-
 We present a systematic evaluation of four speculative drafter generations and
 five serving optimization axes for Vietnamese abstractive summarization
 (\texttt{XL-Sum}) and multi-step mathematical reasoning (\texttt{Global-MGSM})
@@ -30,8 +28,7 @@ and $-0.018$ Gemini Judge drop, and $4.96\times$ on math at 85.60\% Pass@1),
 whereas \texttt{W8A8 + DSpark} achieves the strongest balanced accuracy and
 high-batch throughput (88.00\% math Pass@1 with zero non-truncated regressions,
 3,453.6~tok/s at $B{=}32$, 21.55 ROUGE-1, and an identical 4.921/5 Gemini Judge
-score on summarization).
-% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
+score on summarization). Across Axes~3--4 and Nsight Systems profiling, CUDA Graphs prove essential for sequential drafters (\texttt{Qwen3-0.6B} slows $3.55\times$--$3.62\times$ under \texttt{--enforce-eager} vs.\ $1.39\times$--$1.45\times$ for single-pass \texttt{DSpark}), while long contexts ($1\text{K}\text{--}16\text{K}$) push attention latency up $12.8\times$ and reduce \texttt{DSpark} $\tau$ ($1.88 \to 1.26$), requiring speculative decoding to be disabled beyond $8\text{K}$ ($B{=}1$) or $4\text{K}$ ($B{=}4$). Hardware breakdowns confirm how batching shifts A100 utilization from memory-bound ($74.0\%$ DRAM bandwidth at $B{=}1$) toward compute saturation ($45.8\%$ Tensor Core at $B{=}16$) and why \texttt{W4A16} compresses internal speedup headroom by raising the unchanged \texttt{BF16} draft share to $33.3\%$.
 
 \paragraph{Limitations.}
 Our experiments evaluate a single 8B target family (\texttt{Qwen/Qwen3-8B}) on

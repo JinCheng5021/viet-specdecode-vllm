@@ -1,8 +1,6 @@
 \section{Thảo luận và Phân tích lỗi định tính}
 \label{sec:discussion}
 
-% Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (phân tích tiếng Việt) dịch phần này từ bản tiếng Anh.
-
 \paragraph{Ảnh hưởng của tách từ tiếng Việt và cấu trúc tác vụ lên $\tau$.}
 Trên cả hai bộ dữ liệu, Qwen3-8B giữ mức fertility thấp trên lời văn tiếng
 Việt (1,15 trên XL-Sum và 1,18 trên Global-MGSM) do phần lớn âm tiết phổ biến
@@ -30,3 +28,10 @@ ROUGE đơn thuần đánh giá thấp bản tóm tắt zero-shot khi lệch đ�
 quanh vị trí token 85 (trong khi cả 4 drafter trùng nhau 100\%), chất lượng
 ROUGE vẫn được bảo toàn tuyệt đối: \texttt{bf16\_\_dspark} đạt 21,25 / 8,80 /
 13,86 ($|\Delta| \le 0,06$ so với mốc chuẩn).
+
+\paragraph{Khuyến nghị cấu hình triển khai thực tế trên A100-40GB.}
+Từ các kết quả hệ thống và chất lượng ở trên, chúng tôi rút ra bốn nguyên tắc triển khai \texttt{Qwen3-8B} cho tiếng Việt:
+(1)~luôn giữ \texttt{lm\_head} cùng các drafter ở \texttt{BF16} và bật CUDA Graph khi chạy drafter tuần tự (tránh sụt $3,55\times$--$3,62\times$ ở chế độ eager trên \texttt{Qwen3-0.6B});
+(2)~ở mức tải thấp ($B{=}1$), ưu tiên \texttt{W4A16 + DSpark} cho tóm tắt cần độ trễ thấp ($2,36\times$) hoặc \texttt{W8A8 + DSpark} nếu yêu cầu giữ nguyên độ chính xác toán học ($88,00\%$ Pass@1);
+(3)~ở tải đồng thời cao ($B{\ge}16$), dùng \texttt{W8A8 + DSpark} cho suy luận toán (3.453,6~tok/s tại $B{=}32$) và tắt drafter để chạy \texttt{W8A8} độc lập cho tóm tắt (1.393,5 so với 1.133,7~tok/s), hoặc bật \texttt{DSpark} Adaptive Verification trên \texttt{BF16}; và
+(4)~tắt giải mã suy đoán khi độ dài prompt vượt quá $8\text{K}$ ($B{=}1$) hoặc $4\text{K}$ ($B{=}4$).

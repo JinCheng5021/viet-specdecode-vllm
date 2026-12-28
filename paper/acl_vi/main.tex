@@ -1,8 +1,6 @@
 % !TeX program = xelatex
 \documentclass[11pt]{article}
 
-% acl.sty và acl_natbib.bst đã có sẵn cạnh file main.tex này.
-% Trên Overleaf chọn Compiler = XeLaTeX; dùng [preprint] để hiện tên nhóm và số trang.
 \usepackage[preprint]{acl}
 
 % --- Hỗ trợ tiếng Việt chuẩn Unicode cho XeLaTeX ---
@@ -28,15 +26,14 @@ cho tác vụ Tóm tắt và Suy luận tiếng Việt trên mô hình Qwen3-8B 
 \author{
   Thành \and Sơn \and Quang \and Tín \and Hoàng \\
   Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) \\
-  \texttt{\{team-emails\}@university.edu.vn}
+  \texttt{https://github.com/JinCheng5021/viet-specdecode-vllm}
 }
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% TODO: Chốt xong bản tiếng Anh (paper/acl_en/main.tex) thì cả nhóm rà lại thuật ngữ cho khớp nhau.
-Giải mã suy đoán (Speculative Decoding) giúp tăng tốc quá trình sinh văn bản tuần tự của Mô hình Ngôn ngữ Lớn (LLM) bằng cơ chế đoán nhanh kết hợp kiểm tra song song. Tuy nhiên, phần lớn các nghiên cứu hiện nay mới chỉ đánh giá trên tiếng Anh, trong khi đặc thù dấu thanh và mức độ phân mảnh token của tiếng Việt lại tạo ra những nút cổ chai khác biệt. Trong nghiên cứu này, chúng tôi đánh giá có hệ thống bốn thế hệ kiến trúc Drafter (\texttt{Qwen3-0.6B}, \textbf{EAGLE-3}, \textbf{DFlash} và \textbf{DSpark}) trên mô hình đích \texttt{Qwen/Qwen3-8B} phục vụ bằng vLLM trên GPU NVIDIA A100-40GB qua hai tác vụ tiếng Việt đối lập: Tóm tắt văn bản (\texttt{XL-Sum}) và Giải toán suy luận (\texttt{Global-MGSM}). Đồng thời, nhóm khảo sát năm trục cấu hình hệ thống (Batch Size, độ sâu $K$/Adaptive Verification, Lượng tử hóa BF16/W4A16/W8A8, CUDA Graph và độ dài ngữ cảnh đến 16K), phân tích nút cổ chai GPU bằng Nsight Systems, kiểm chứng bảo toàn phân phối (lossless) và xây dựng đường biên Pareto Tốc độ -- Chất lượng cho tiếng Việt.
+Giải mã suy đoán (Speculative Decoding) tăng tốc quá trình sinh văn bản tuần tự của Mô hình Ngôn ngữ Lớn (LLM) nhờ ghép một bộ đoán nhẹ với pha kiểm tra song song trên mô hình đích. Dù đã được đánh giá rộng rãi trên tiếng Anh, hành vi của kỹ thuật này trên các ngôn ngữ giàu dấu thanh như tiếng Việt vẫn chưa được khảo sát có hệ thống. Chúng tôi đánh giá toàn diện bốn thế hệ kiến trúc Drafter---\texttt{Qwen3-0.6B}, \textbf{EAGLE-3}, \textbf{DFlash} và \textbf{DSpark}---trên \texttt{Qwen/Qwen3-8B} phục vụ bằng \texttt{vLLM~0.34.0} trên GPU NVIDIA A100-40GB qua hai tác vụ tiếng Việt: tóm tắt văn bản (\texttt{XL-Sum}, $N{=}300$) và giải toán suy luận (\texttt{Global-MGSM}, $N{=}250$). Trên \texttt{BF16} ($B{=}1$), \texttt{DSpark} ($K{=}7$) đạt mức tăng tốc \textbf{2,98$\times$} trên toán ($\tau{=}3,80$) và \textbf{1,48$\times$} trên tóm tắt ($\tau{=}1,94$); đối chứng cặp Anh--Việt cho thấy các bộ đoán dùng biểu diễn ẩn mất khoảng $0,4$ token chấp nhận trên tiếng Việt do độ dài đầu vào tăng 34,1\% và mức phân mảnh từ lời giải CoT cao gấp $3,4\times$. Khảo sát 5 trục hệ thống (kích thước lô $1\text{--}32$, độ sâu $K$/Adaptive Verification, lượng tử hóa \texttt{BF16}/\texttt{W4A16}/\texttt{W8A8}, CUDA Graph và ngữ cảnh $1\text{K}\text{--}16\text{K}$) kết hợp profiling Nsight Systems chỉ ra ngưỡng lô lớn và ngữ cảnh dài làm tiêu hao lợi ích tăng tốc, trong khi Adaptive Verification của \texttt{DSpark} phục hồi tăng tốc dương ở $B{=}32$. Cuối cùng, khi giữ \texttt{lm\_head} và các drafter ở \texttt{BF16}, đường biên Pareto Tốc độ -- Chất lượng cho thấy \texttt{W8A8 + DSpark} đạt 3.453,6~tok/s ở $B{=}32$ với 88,00\% Pass@1 toán và 4,921/5 điểm Gemini Judge tóm tắt, còn \texttt{W4A16 + DSpark} đạt tốc độ đơn lẻ cao nhất ($4,96\times$ toán, $2,36\times$ tóm tắt).
 \end{abstract}
 
 \input{sections/01_introduction}

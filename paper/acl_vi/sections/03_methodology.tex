@@ -1,14 +1,17 @@
 \section{Thiết lập thực nghiệm và Phương pháp}
 \label{sec:methodology}
 
-% Cả nhóm dịch phần mình phụ trách từ paper/acl_en/sections/03_methodology.tex:
-% - Thành & Quang: Mô hình đích, các bộ Drafter và Lượng tử hóa
-% - Tín: Bộ dữ liệu tiếng Việt và Quy trình Prompting
-% - Sơn & Thành: Hệ thống đo đạc hiệu năng và Profiling GPU
-% - Tín & Hoàng: Các chỉ số đánh giá chất lượng và bảo toàn
-
 \subsection{Mô hình đích, các bộ Drafter và Lượng tử hóa}
-% Thành & Quang dịch phần này từ paper/acl_en/sections/03_methodology.tex.
+\label{subsec:models_quant}
+
+Chúng tôi sử dụng \texttt{Qwen/Qwen3-8B} (\texttt{BF16}, 36~tầng, kiến trúc Dense Transformer) làm mô hình đích thống nhất và đánh giá bốn thế hệ bộ đoán (drafter) được giữ nguyên toàn bộ ở \texttt{BF16} để đảm bảo độ chính xác đề xuất token ổn định:
+(1)~mô hình nhỏ độc lập cùng họ (\texttt{Qwen/Qwen3-0.6B}, 28~tầng, $K{=}5$),
+(2)~\textbf{EAGLE-3} (\texttt{deepseek-ai/eagle3\_qwen3\_8b\_ttt7}, $K{=}5$) tích hợp qua plugin cục bộ trên \texttt{vLLM} (\texttt{method="deepspec\_eagle3"}) ánh xạ các tầng biểu diễn ẩn phụ $[1,9,17,25,33] \to [2,10,18,26,34]$,
+(3)~\textbf{DFlash} (\texttt{deepseek-ai/dflash\_qwen3\_8b\_block7}, $K{=}7$, nạp qua \texttt{method="dspark"} với \texttt{markov\_rank=0}), và
+(4)~\textbf{DSpark} (\texttt{deepseek-ai/dspark\_qwen3\_8b\_block7}, $K{=}7$ cố định và chế độ kiểm chứng thích nghi \texttt{adapt} trên \texttt{--attention-backend TRITON\_ATTN}).
+Cả ba bộ đoán hiện đại đều do cùng nhóm nghiên cứu \texttt{deepseek-ai} phát hành theo cùng quy trình huấn luyện cho \texttt{Qwen3-8B}.
+
+Đối với nén mô hình đích ở Bước~2 và Bước~3, chúng tôi đối chiếu hai checkpoint chuẩn \texttt{compressed-tensors} bên cạnh mốc gốc \texttt{BF16}: \texttt{RedHatAI/Qwen3-8B-quantized.w4a16} (\texttt{GPTQ} bất đối xứng theo nhóm, $g{=}128$, thực thi trên A100 bằng nhân \texttt{MarlinLinearKernel}) và \texttt{nytopop/Qwen3-8B.w8a8} (\texttt{SmoothQuant} + \texttt{GPTQ} \texttt{INT8}, thực thi bằng \texttt{CutlassInt8ScaledMMLinearKernel}). Trước khi đo GPU, công cụ kiểm tra metadata tự động trên HuggingFace (\texttt{configs/serving/quant\_check.py}) xác nhận cả hai bản nén đều giữ \texttt{torch\_dtype=bfloat16} và loại trừ tường minh lớp chiếu đầu ra khỏi lượng tử hóa (\texttt{ignore=["lm\_head"]}), trong khi ứng viên \texttt{Qwen/Qwen3-8B-AWQ} bị loại sớm do không đưa \texttt{lm\_head} vào danh sách bỏ qua và sử dụng \texttt{FP16}.
 
 \subsection{Bộ dữ liệu tiếng Việt và Quy trình Prompting}
 \label{subsec:datasets_prompting}

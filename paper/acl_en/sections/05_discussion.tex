@@ -1,11 +1,6 @@
 \section{Discussion and Qualitative Error Analysis}
 \label{sec:discussion}
 
-% Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (ảnh hưởng ngôn ngữ tiếng Việt lên acceptance).
-% Mấy ý chính nên bàn sâu ở đây:
-% - Sai số dấu phẩy động trên GPU vs. khả năng bảo toàn token thực tế.
-% - Gợi ý cấu hình tối ưu nhất nếu mang Qwen3-8B tiếng Việt lên A100-40GB chạy thực tế.
-
 \paragraph{Impact of Vietnamese tokenization and task structure on $\tau$.}
 Across both benchmarks, Qwen3-8B preserves compact fertility on Vietnamese
 prose (1.15 on XL-Sum and 1.18 on Global-MGSM) because common Vietnamese
@@ -35,3 +30,10 @@ causes 154/300 speculative summaries to diverge from target-only decoding around
 token 85 (while all four drafters remain 100\% token-identical to each other),
 semantic lexical overlap is preserved within noise: \texttt{bf16\_\_dspark}
 achieves ROUGE-1/2/L of 21.25 / 8.80 / 13.86 ($|\Delta| \le 0.06$ vs.\ baseline).
+
+\paragraph{Practical serving recommendations on A100-40GB.}
+Our end-to-end systems and quality results translate into concrete deployment rules for Vietnamese \texttt{Qwen3-8B}:
+(1)~keep \texttt{lm\_head} and drafters in \texttt{BF16} and enable CUDA Graphs whenever serving multi-step drafters (avoiding the $3.55\times$--$3.62\times$ eager slowdown on \texttt{Qwen3-0.6B});
+(2)~at low concurrency ($B{=}1$), use \texttt{W4A16 + DSpark} for latency-critical summarization ($2.36\times$, minimal Judge shift) or \texttt{W8A8 + DSpark} when mathematical accuracy cannot drop ($88.00\%$ Pass@1);
+(3)~at high concurrency ($B{\ge}16$), serve \texttt{W8A8 + DSpark} for reasoning (3,453.6~tok/s at $B{=}32$) and drop speculative drafting in favor of \texttt{W8A8} target-only for low-$\tau$ summarization (1,393.5~tok/s vs.\ 1,133.7~tok/s), or enable \texttt{DSpark} Adaptive Verification on \texttt{BF16}; and
+(4)~disable speculative decoding once prompt length exceeds $8\text{K}$ ($B{=}1$) or $4\text{K}$ ($B{=}4$).

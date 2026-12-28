@@ -2,12 +2,16 @@
 \label{sec:methodology}
 
 \subsection{Target Model, Drafters, and Quantization}
-% Thành & Quang điền phần này:
-% - Target: Qwen/Qwen3-8B (BF16), RedHatAI/Qwen3-8B-quantized.w4a16 (GPTQ g=128),
-%   nytopop/Qwen3-8B.w8a8 (SmoothQuant+GPTQ INT8). Tất cả đều giữ nguyên lm_head ở BF16.
-% - 4 Drafter (giữ nguyên BF16): Qwen/Qwen3-0.6B, deepseek-ai/eagle3_qwen3_8b_ttt7,
-%   deepseek-ai/dflash_qwen3_8b_block7, deepseek-ai/dspark_qwen3_8b_block7.
-% - Thử nghiệm Pilot 50 câu vi_gsm8k để chốt bật/tắt chế độ Thinking.
+\label{subsec:models_quant}
+
+We adopt \texttt{Qwen/Qwen3-8B} (\texttt{BF16}, 36~layers, dense Transformer) as our unified target model and evaluate four drafter generations kept strictly in \texttt{BF16} for stable proposal accuracy:
+(1)~an independent small draft model (\texttt{Qwen/Qwen3-0.6B}, 28~layers, $K{=}5$),
+(2)~\textbf{EAGLE-3} (\texttt{deepseek-ai/eagle3\_qwen3\_8b\_ttt7}, $K{=}5$) integrated via a local \texttt{vLLM} general plugin (\texttt{method="deepspec\_eagle3"}) that maps target auxiliary hidden-state layers $[1,9,17,25,33] \to [2,10,18,26,34]$,
+(3)~\textbf{DFlash} (\texttt{deepseek-ai/dflash\_qwen3\_8b\_block7}, $K{=}7$, served via \texttt{method="dspark"} with \texttt{markov\_rank=0}), and
+(4)~\textbf{DSpark} (\texttt{deepseek-ai/dspark\_qwen3\_8b\_block7}, $K{=}7$ fixed and Adaptive Verification \texttt{adapt} over \texttt{--attention-backend TRITON\_ATTN}).
+All three modern drafters are released by \texttt{deepseek-ai} under a matched training recipe for \texttt{Qwen3-8B}.
+
+For Step~2 and Step~3 target compression, we evaluate two \texttt{compressed-tensors} checkpoints alongside \texttt{BF16}: \texttt{RedHatAI/Qwen3-8B-quantized.w4a16} (asymmetric per-group \texttt{GPTQ}, $g{=}128$, executed on A100 via \texttt{MarlinLinearKernel}) and \texttt{nytopop/Qwen3-8B.w8a8} (\texttt{SmoothQuant} + \texttt{GPTQ} \texttt{INT8}, executed via \texttt{CutlassInt8ScaledMMLinearKernel}). Prior to GPU benchmarking, an automated HuggingFace metadata audit (\texttt{configs/serving/quant\_check.py}) verified that both chosen checkpoints keep \texttt{torch\_dtype=bfloat16} and explicitly retain the vocabulary projection layer in \texttt{BF16} (\texttt{ignore=["lm\_head"]}), whereas candidate \texttt{Qwen/Qwen3-8B-AWQ} was excluded because it omits \texttt{lm\_head} from its exclusion list and uses \texttt{FP16}.
 
 \subsection{Vietnamese Datasets and Prompting Protocol}
 \label{subsec:datasets_prompting}
