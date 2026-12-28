@@ -20,13 +20,13 @@ với bài báo mẫu xlsum_0004 về quyết định giữ nguyên lãi suất 
 
 5
 00:00:35,000 --> 00:00:46,000
-Khi bấm chạy đồng thời, cả hai cột bắt đầu sinh chữ ngay,
+Khi bấm chạy đồng thời trên hai GPU riêng biệt, cả hai cột bắt đầu sinh chữ ngay,
 nhưng cột phải dùng DSpark bỏ xa cột mô hình gốc rõ rệt.
 
 6
 00:00:46,000 --> 00:00:56,000
-Nhìn vào hàng đồng hồ bên dưới: độ trễ mỗi token TPOT giảm mạnh,
-tốc độ sinh vượt mốc 100 token/giây và tổng thời gian hoàn thành ngắn hơn đáng kể.
+DSpark hoàn tất trong khoảng 1,41 giây so với 2,09 giây của bản gốc,
+đạt tốc độ 112,4 token/giây và hệ số tăng tốc 1,49 lần.
 
 7
 00:00:56,000 --> 00:01:05,000
