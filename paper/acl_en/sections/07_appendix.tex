@@ -1,0 +1,174 @@
+\section{Experimental Appendix and Statistical Tests}
+\label{app:extra_figs}
+
+\subsection{Generation-Mode Pilot and Sampling (\texorpdfstring{$T{=}0.6$}{T=0.6})}
+\label{app:vn_pilot}
+
+On 50 separate deduplicated items (\texttt{pilot\_vigsm8k\_50}, $B{=}1, T{=}0$, \texttt{BF16}), maximum overlap with \texttt{global\_mgsm\_vi\_250} is 0.2086 (character 4-gram Jaccard) and 0.3846 (word Jaccard). Switching from \texttt{enable\_thinking=false, max\_tokens=1024} to \texttt{true, max\_tokens=2048} raises Pass@1 from 86.0\% to 96.0\% (\texttt{base}) and 92.0\% (all four drafters), raises truncation from 0.0\% to 4.0\%, increases mean length from 289.7 $\to$ 695.0 tokens (\texttt{base}) and 288.5 $\to$ 691.2 (drafters), raises $\tau$ for the three hidden-state drafters (\texttt{EAGLE-3}: $3.09 \to 3.18$; \texttt{DFlash}: $3.24 \to 3.42$; \texttt{DSpark}: $3.51 \to 3.88$), and lowers $\tau$ for \texttt{Qwen3-0.6B} ($4.49 \to 4.21$). Figure~\ref{fig:step1_tau_alpha} compares $\tau$ and $\alpha$ between greedy decoding and sampling; differences remain small across all four drafters.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
+\caption{Acceptance length ($\tau$) and acceptance rate ($\alpha$) between greedy decoding ($T{=}0.0$) and sampling ($T{=}0.6, p{=}0.95, k{=}0$) at $B{=}1$ (\texttt{BF16}; $T{=}0.0$ on the \texttt{full} split, $T{=}0.6$ on \texttt{sweep64}).}
+\label{fig:step1_tau_alpha}
+\end{figure}
+\FloatBarrier
+
+\subsection{Extended System Sweeps and GPU Profiling}
+\label{app:sys_ext}
+
+This section provides the draft-depth $K$ sweep plot (Figure~\ref{fig:step2_bk_crossover}) with $\tau$, $\alpha$, and speedup values (Table~\ref{tab:ksweep_tau_alpha}), the CUDA Graph and 1K--16K context-length sweeps (Figure~\ref{fig:step2_cg_ctx}), and GPU hardware metrics from Nsight Systems (Figure~\ref{fig:nsys_hw_bottleneck}). Increasing verification load $B(K{+}1)$ degrades summarization speedup quickly, disabling CUDA Graph affects sequential \texttt{Qwen3-0.6B} most heavily, and at 16K context attention accounts for the largest share of step time.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{../../results/figures/step2_bk_crossover.pdf}
+\caption{Draft-depth $K \in \{3, 5, 7\}$ sweep and TPOT speedup against verification load $B \times (K{+}1)$ on \texttt{BF16} (\texttt{sweep64}, $T{=}0$).}
+\label{fig:step2_bk_crossover}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}l c ccc ccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{\textbf{Summarization (\texttt{xlsum\_vi\_sweep64}, $N{=}64$)}} & \multicolumn{3}{c}{\textbf{Math (\texttt{global\_mgsm\_vi\_sweep64}, $N{=}64$)}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8}
+\textbf{Drafter (\texttt{BF16}, $T{=}0$)} & \textbf{$B$} & \textbf{$K{=}3$} & \textbf{$K{=}5$} & \textbf{$K{=}7$} & \textbf{$K{=}3$} & \textbf{$K{=}5$} & \textbf{$K{=}7$} \\
+\midrule
+\texttt{Qwen3-0.6B} & 1 & 2.55 / 0.52 (1.58$\times$) & 2.98 / 0.40 (1.50$\times$) & 3.18 / 0.31 (1.35$\times$) & 3.15 / 0.72 (2.01$\times$) & 4.08 / 0.62 (2.13$\times$) & 4.74 / 0.53 (2.07$\times$) \\
+\texttt{Qwen3-0.6B} & 8 & 2.53 / 0.51 (1.23$\times$) & 2.96 / 0.39 (1.17$\times$) & 3.17 / 0.31 (1.05$\times$) & 3.15 / 0.72 (1.64$\times$) & 4.02 / 0.60 (1.70$\times$) & 4.70 / 0.53 (1.62$\times$) \\
+\texttt{Qwen3-0.6B} & 32 & 2.54 / 0.51 (0.97$\times$) & 2.96 / 0.39 (0.87$\times$) & 3.13 / 0.30 (0.79$\times$) & 3.13 / 0.71 (1.26$\times$) & 4.01 / 0.60 (1.15$\times$) & 4.62 / 0.52 (1.10$\times$) \\
+\texttt{DSpark} & 16 & 1.68 / 0.23 (1.09$\times$) & 1.80 / 0.16 (1.04$\times$) & 1.90 / 0.13 (1.03$\times$) & 2.81 / 0.60 (1.89$\times$) & 3.44 / 0.49 (2.02$\times$) & 3.86 / 0.41 (2.16$\times$) \\
+\texttt{DSpark} & 32 & 1.67 / 0.22 (0.97$\times$) & 1.78 / 0.16 (0.86$\times$) & 1.90 / 0.13 (0.85$\times$) & 2.80 / 0.60 (1.60$\times$) & 3.45 / 0.49 (1.51$\times$) & 3.81 / 0.40 (1.54$\times$) \\
+\bottomrule
+\end{tabular}
+\caption{Values of $\tau$ / $\alpha$ (and TPOT speedup in parentheses) across draft-depth $K$ sweeps on \texttt{BF16} (\texttt{sweep64}, $T{=}0$).}
+\label{tab:ksweep_tau_alpha}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.5em]
+\includegraphics[width=0.78\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
+\caption{Top: Full CUDA Graph vs.\ \texttt{--enforce-eager} (\texttt{BF16}, \texttt{sweep64}, $B \in \{1, 8\}, T{=}0$). Bottom: synthetic concatenated long-context sweep spanning 1K--16K tokens (\texttt{BF16}, fixed $K$, \texttt{ignore\_eos=True}, 128 generated tokens, 16--24 samples, $B \in \{1, 4\}, T{=}0$).}
+\label{fig:step2_cg_ctx}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.73\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
+\caption{A100 GPU hardware metrics from Nsight Systems (8 points, 40 steps/point; 7 standard-context points on \texttt{xlsum\_vi\_sweep64}, 16K point on \texttt{longctx\_xlsum\_16k}): DRAM/SM/Tensor Core utilization (top) and GEMM vs.\ Attention kernel time (bottom).}
+\label{fig:nsys_hw_bottleneck}
+\end{figure}
+\FloatBarrier
+
+\subsection{Three-Way Token Matching and Statistical Tests}
+\label{app:stats}
+
+This section presents \texttt{vllm\_api} token-matching metrics against same-precision baselines (Table~\ref{tab:lossless_exact_match}), three-way Seq EM comparisons on \texttt{sweep64} (Table~\ref{tab:seq_em_3way}), and paired McNemar/Wilcoxon tests on the full splits (Table~\ref{tab:stat_tests}). Although \texttt{W8A8} has 0.00\% Seq EM, no non-truncated math item changes its final answer (0/53), and no McNemar or Wilcoxon test yields $p < 0.05$.
+
+\begin{table}[!htbp]
+\centering
+\begin{minipage}[t]{0.56\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Precision ($N$)} & \textbf{Task} & \textbf{Seq EM} & \textbf{Tok.\ Match} & \textbf{Med.\ Div.} & \textbf{Ans.\ Flip} \\
+\midrule
+\texttt{BF16} (300) & \texttt{XL-Sum} & 48.67\% & 77.22\% & 86.0 & --- \\
+\texttt{BF16} (250) & \texttt{G-MGSM} & 14.00\% & 31.12\% & 148.0 & 0/221 \\
+\midrule
+\texttt{W4A16} (64) & \texttt{XL-Sum} & 48.44\% & 76.18\% & 77.0 & --- \\
+\texttt{W4A16} (64) & \texttt{G-MGSM} & 12.50\% & 28.91\% & 162.0 & 2/56 \\
+\midrule
+\texttt{W8A8} (64) & \texttt{XL-Sum} & 0.00\% & 26.04\% & 22.0 & --- \\
+\texttt{W8A8} (64) & \texttt{G-MGSM} & 0.00\% & 10.58\% & 43.0 & 0/53 \\
+\bottomrule
+\end{tabular}
+\caption{Token matching against the same-precision Base ($B{=}1, T{=}0$, \texttt{vllm\_api}); all drafters match 100\%. Med.\ Div.: median index of first diverging token; Ans.\ Flip: non-truncated math pairs whose extracted answer changes.}
+\label{tab:lossless_exact_match}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Task ($N{=}64$)} & \textbf{B1 vs.\ B8} & \textbf{B1 vs.\ DS} & \textbf{B8 vs.\ DS} \\
+\midrule
+Summ.\ (\texttt{XL-Sum}) & 57.8\% & 42.2\% & 50.0\% \\
+Math (\texttt{G-MGSM}) & 17.2\% & 12.5\% & 14.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Three-way Seq EM on \texttt{sweep64} (\texttt{BF16}, $T{=}0$, \texttt{vllm\_api}; DS denotes \texttt{DSpark} $K{=}7$ at $B{=}1$).}
+\label{tab:seq_em_3way}
+\end{minipage}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}llrrrp{0.34\textwidth}@{}}
+\toprule
+\textbf{Test / Task ($N$)} & \textbf{Comparison} & \textbf{Statistic} & \textbf{Discordant} & \textbf{$p$-value} & \textbf{Non-trunc.\ Intersect.\ / 95\% CI} \\
+\midrule
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{BF16+DS} & $b{=}8, c{=}4$ & 12 & 0.3877 & $N{=}221$: 213 vs.\ 213 (0 discordant) \\
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{W8A8+DS} & $b{=}8, c{=}6$ & 14 & 0.7905 & $N{=}222$: 214 vs.\ 214 (0 discordant) \\
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{W4A16+DS} & $b{=}14, c{=}6$ & 20 & 0.1153 & $N{=}222$: 214 vs.\ 208 (6 discordant inside); 8 truncation losses outside \\
+McNemar exact (250) & \texttt{BF16+DS} vs.\ \texttt{W8A8+DS} & $b{=}5, c{=}7$ & 12 & 0.7744 & $N{=}222$: 213 vs.\ 212 inside; outside: 4 and 7 truncation cases \\
+\midrule
+Wilcoxon Judge (300) & \texttt{BF16+DS} $-$ \texttt{BF16 Base} & $\Delta{=}+0.0056$ & 41 ($24+/17-$) & 0.5319 & $[-0.0144;\; +0.0267]$ \\
+Wilcoxon Judge (300) & \texttt{W8A8+DS} $-$ \texttt{BF16 Base} & $\Delta{=}0.0000$ & 61 ($33+/28-$) & 0.9413 & $[-0.0289;\; +0.0300]$ \\
+Wilcoxon Judge (300) & \texttt{W4A16+DS} $-$ \texttt{BF16 Base} & $\Delta{=}-0.0178$ & 66 ($30+/36-$) & 0.2721 & $[-0.0522;\; +0.0167]$ \\
+Wilcoxon Judge (300) & \texttt{W8A8+DS} $-$ \texttt{BF16+DS} & $\Delta{=}-0.0056$ & 59 ($28+/31-$) & 0.5696 & $[-0.0356;\; +0.0233]$ \\
+\bottomrule
+\end{tabular}
+\caption{Summary of paired statistical tests on the full splits ($B{=}1, T{=}0$). In McNemar, $b$ counts items where the first config is right and the second is wrong, and $c$ the reverse; in \texttt{BF16+DS vs.\ W8A8+DS}, the 5 \texttt{BF16+DS} wins consist of 1 non-truncated item (\texttt{mgsm\_0013}) and 4 \texttt{W8A8} truncations, while all 7 \texttt{W8A8} wins are \texttt{BF16+DS} truncations. For Wilcoxon on LLM Judge (\texttt{gemini-3.5-flash-lite}, 1--5 scale), 95\% bootstrap CIs use 10,000 resamples (\texttt{seed=42}). No $p \ge 0.05$ result establishes equivalence.}
+\label{tab:stat_tests}
+\end{table}
+\FloatBarrier
+
+\subsection{Language of \texorpdfstring{\texttt{<think>}}{<think>} Blocks on \texttt{global\_mgsm\_vi\_250}}
+\label{app:think_lang}
+
+The math prompt (\texttt{configs/prompts/math\_thinking.yaml}) states explicitly: ``Hãy suy luận cẩn thận và trình bày lời giải cuối cùng rõ ràng hoàn toàn bằng tiếng Việt, tuyệt đối không trộn ngôn ngữ khác.'' [lit., ``Reason carefully and present the final solution clearly and entirely in Vietnamese, without mixing any other language.'']. To check compliance on CPU from \texttt{results/raw/*math*.jsonl.gz} ($N{=}250, B{=}1, T{=}0$), we apply a heuristic that extracts text inside \texttt{<think>...</think>} (or up to end-of-sequence when hitting the 2,048-token cap; 0/250 samples lack \texttt{<think>}) and counts alphabetic words matching \texttt{[A-Za-zÀ-ỹ]+}: $n_{\text{vi}}$ counts words containing Vietnamese-specific diacritics (\texttt{ăâđêôơư} and accented vowels), and $n_{\text{en}}$ counts English stopwords/math-reasoning words that do not overlap with unaccented Vietnamese (e.g., \texttt{the, is, are, of, for, let, find, total, cost, wait, first, next, and, but, not, so}). Each block is labeled \textbf{EN} if $n_{\text{en}}/n \ge 0.10$ and $n_{\text{vi}}/n < 0.05$; \textbf{VI} if $n_{\text{vi}}/n \ge 0.25$ and $n_{\text{en}}/n < 0.05$; and \textbf{MIX} otherwise. Table~\ref{tab:think_lang_audit} reports the distribution together with the cross-check column \textbf{EN\_dom} ($n_{\text{en}} > n_{\text{vi}}$) and the count of items whose post-\texttt{</think>} answer is not purely Vietnamese.
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}l rrr c r r@{}}
+\toprule
+\textbf{Configuration ($N{=}250, B{=}1, T{=}0$)} & \textbf{EN} & \textbf{MIX} & \textbf{VI} & \textbf{Unclosed (E/V/M)} & \textbf{EN\_dom} & \textbf{Post-\texttt{</think>} $\neq$ VI} \\
+\midrule
+\texttt{BF16 Base} & 168 (67.2\%) & 74 (29.6\%) & 8 (3.2\%) & 19 (4/0/15) & 242 (96.8\%) & 2 \\
+\texttt{BF16 + \{0.6B, E3, DF, DS\}}$^{*}$ & 171 (68.4\%) & 70 (28.0\%) & 9 (3.6\%) & 21 (6/0/15) & 241 (96.4\%) & 2 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 162 (64.8\%) & 72 (28.8\%) & 16 (6.4\%) & 19 (5/0/14) & 232 (92.8\%) & 4 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & 163 (65.2\%) & 79 (31.6\%) & 8 (3.2\%) & 17 (4/0/13) & 242 (96.8\%) & 6 \\
+\bottomrule
+\end{tabular}
+\caption{Heuristic language classification of \texttt{<think>} blocks on \texttt{global\_mgsm\_vi\_250}. $^{*}$All four \texttt{BF16} drafters (\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, \texttt{DFlash}, \texttt{DSpark}) yield identical counts because their \texttt{output\_token\_ids} match 100\%. The \textbf{MIX} group averages 1,210--1,230 tokens (vs.\ 613--639 for \textbf{EN} and 420--421 for \textbf{VI} on \texttt{BF16}).}
+\label{tab:think_lang_audit}
+\end{table}
+
+A manual audit of 20 uniformly sampled items from \texttt{BF16 Base} (\texttt{seed=42}) matched 20/20 on the dominance label \textbf{EN\_dom}/\textbf{VI\_dom} (18 \textbf{EN\_dom}, 2 \textbf{VI\_dom}) and 20/20 on the \textbf{EN}/\textbf{MIX}/\textbf{VI} rule allowing short prompt quotes: 2/12 \textbf{EN} items (\texttt{mgsm\_0008}, \texttt{mgsm\_0063}) contain roughly 3\% Vietnamese words quoted from the prompt, both 2/2 \textbf{VI} items (\texttt{mgsm\_0023}, \texttt{mgsm\_0029}) open with the English phrase ``\texttt{Okay, let's see.}'' before reasoning in Vietnamese, and all 6/6 \textbf{MIX} items (\texttt{mgsm\_0036}, \texttt{mgsm\_0071}, \texttt{mgsm\_0140}, \texttt{mgsm\_0164}, \texttt{mgsm\_0174}, \texttt{mgsm\_0190}) reason mainly in English interspersed with Vietnamese prompt quotes. Across all 94,240 alphabetic words inside \texttt{BF16 Base} \texttt{<think>} blocks, English stopwords account for 52.2\% (49,196) versus 7.5\% (7,027) diacritic-bearing Vietnamese words; within the first 120 characters of \texttt{<think>}, 238/250 (95.2\%) are exclusively English. Text after \texttt{</think>} remains Vietnamese in 244--248/250 items. Because this heuristic relies on stopwords and diacritics, these proportions are descriptive estimates.
+\FloatBarrier
+
+\subsection{Author Contributions}
+\label{app:contributions}
+
+All five authors contributed to system implementation, empirical evaluation, presentation materials, and report preparation:
+\begin{itemize}
+  \setlength{\itemsep}{1.5pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{Lê Tiến Thành (Team Lead, 24022453):} Repository scaffold and schema contract; \texttt{vllm\_\allowbreak deepspec\_\allowbreak eagle3} plugin integration for \texttt{vLLM 0.34.0}; A100 feasibility verification; execution of all GPU benchmark suites (\texttt{BF16}, \texttt{W4A16}, \texttt{W8A8}, EN--VI control, long-context sweeps) and 8 Nsight Systems profiles; cross-module fixes (\texttt{demo\_app} streaming metrics, \texttt{in\_sweep64} pairing); branch review and integration; additional 300 \texttt{BF16+DSpark} Judge ratings, paired statistical tests, \texttt{<think>} language audit, figure script updates, final synchronization of the Vietnamese and English ACL reports, and the consolidated 10-minute slide deck.
+  \item \textbf{Trần Trung Tín (24022465):} Freezing and validation of the Vietnamese datasets and prompt templates; Vietnamese/English math evaluator (\texttt{math\_eval}) and token-level exact-match verifier (\texttt{exact\_match}); evaluation across all math (250 items), token-matching (16 pairs), and EN--VI control runs with manual error auditing; unit and integration tests; dataset, prompting, metric, math, and exact-match report sections; and initial slides (1--4).
+  \item \textbf{Lưu Uyên Sơn (24022441):} Asynchronous benchmark client, Prometheus metrics scraper, and synthetic 1K--16K long-context builder; plotting and table-generation pipelines for all 14 figures (drafter efficiency, batch/$K$/Adaptive, quantization, CUDA Graph, long context, Nsight Systems, EN--VI control, and speed--quality frontier); benchmark and plotting tests; serving-harness and system-results report sections; and initial slides (5--8).
+  \item \textbf{Trần Đức Quang (24022435):} Quantization metadata audit (\texttt{quant\_check.py}, 9 checkpoints); interactive \texttt{demo\_app/} (streaming interface, dashboard covering 14 figure labels and profiling tables, mock server, and tests); demo script and subtitles (\texttt{video\_script.md}, \texttt{video\_subtitles.srt}); \texttt{README.md} maintenance, \texttt{acl.sty}/\texttt{acl\_natbib.bst} setup, and \texttt{custom.bib} normalization; background and related-work section; and initial slides (13--16).
+  \item \textbf{Nguyễn Minh Hoàng (24022339):} Syllable-level \texttt{ROUGE-vi} and LLM-as-a-Judge evaluation pipelines (\texttt{gemini-3.5-flash-lite}); 4-configuration \texttt{ROUGE-vi} scoring and 900 live Judge ratings (\texttt{BF16 Base}, \texttt{W8A8+DSpark}, \texttt{W4A16+DSpark}); Vietnamese tokenizer fertility analysis and EN--VI comparison script; evaluation tests; summarization-quality results and initial discussion/conclusion drafts; and initial slides (17--20).
+\end{itemize}
+\FloatBarrier

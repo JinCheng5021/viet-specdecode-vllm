@@ -6,12 +6,12 @@ cho tiếng Việt trên Qwen3-8B chạy bằng vLLM trên GPU NVIDIA A100-40GB.
 2
 00:00:08,500 --> 00:00:17,000
 Trên màn hình là ứng dụng Web Demo so sánh song song hai server thực tế:
-cột trái là Qwen3-8B BF16 gốc, cột phải là cấu hình tối ưu với bộ đoán DSpark.
+cột trái là Qwen3-8B BF16 gốc, cột phải là cấu hình Speculative Decoding với bộ đoán DSpark.
 
 3
 00:00:17,000 --> 00:00:25,000
 Ở thanh bên trái, cả hai server A100 đều báo trạng thái sẵn sàng (OK)
-và đã tắt tường minh chế độ thinking cho Qwen3-8B.
+và tắt chế độ thinking để trực quan hóa luồng sinh.
 
 4
 00:00:25,000 --> 00:00:35,000
@@ -25,13 +25,13 @@ nhưng cột phải dùng DSpark bỏ xa cột mô hình gốc rõ rệt.
 
 6
 00:00:46,000 --> 00:00:56,000
-Nhìn vào hàng đồng hồ bên dưới: độ trễ mỗi token TPOT giảm mạnh,
+Nhìn vào hàng đồng hồ bên dưới: độ trễ mỗi token TPOT giảm rõ rệt,
 tốc độ sinh vượt mốc 100 token/giây và tổng thời gian hoàn thành ngắn hơn đáng kể.
 
 7
 00:00:56,000 --> 00:01:05,000
-Đối chiếu với bản tóm tắt tham chiếu, nội dung sinh ra vẫn trung thực
-và giữ đầy đủ các ý chính của bài báo gốc.
+Đối chiếu với bản tóm tắt tham chiếu, bản sinh ra bám sát nội dung
+và các ý chính của bài báo gốc.
 
 8
 00:01:05,000 --> 00:01:16,000
@@ -46,7 +46,7 @@ cột phải hoàn tất trọn vẹn lời giải trong khi mô hình gốc m�
 10
 00:01:30,000 --> 00:01:44,000
 Độ dài chấp nhận trung bình tau tăng cao nhờ cấu trúc suy luận theo từng bước,
-giúp đạt hệ số tăng tốc gần 3 lần mà vẫn tính chính xác đáp án cuối cùng là 64.
+giúp rút ngắn đáng kể thời gian hoàn thành và vẫn tính đúng đáp án cuối cùng là 64.
 
 11
 00:01:44,000 --> 00:01:55,000
@@ -61,12 +61,12 @@ với hàng chỉ số nổi bật Bước 1 và hệ thống biểu đồ chu�
 13
 00:02:08,000 --> 00:02:21,000
 Ở Bước 1, so sánh 4 thế hệ Drafter cho thấy DSpark dẫn đầu trên giải toán với gần 3 lần tăng tốc,
-trong khi ở tóm tắt cả Small06B và DSpark đều cho hiệu năng cao nhất.
+còn ở tóm tắt BF16 đơn yêu cầu, Qwen3-0.6B đạt tới 1,585 lần ở K=3, theo sát là DSpark.
 
 14
 00:02:21,000 --> 00:02:35,000
 Sang Bước 2 và Bước 3, phân tích Nsight Systems và đường biên Pareto giúp xác định
-đúng điểm gãy Batch Size cùng cấu hình W8A8 + DSpark cân bằng tối ưu giữa tốc độ và chất lượng.
+điểm gãy Batch Size và đánh đổi tốc độ – chất lượng giữa BF16, W8A8 và W4A16 theo từng tải.
 
 15
 00:02:35,000 --> 00:02:45,000

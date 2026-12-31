@@ -1,329 +1,241 @@
-\section{Experiments and Results}
+\section{Experimental Results}
 \label{sec:experiments}
 
-\subsection{Step 1: Comparison of Four Drafter Generations on Vietnamese}
-\label{subsec:step1_results}
+\subsection{RQ1: Drafter Efficiency on Vietnamese}
+\label{subsec:rq1}
 
-\paragraph{Latency, throughput, and task contrast.}
-Figure~\ref{fig:step1_tpot_speedup} and Figure~\ref{fig:step1_tau_alpha} compare all four drafter generations against the \texttt{BF16} target-only baseline across Vietnamese summarization (\texttt{xlsum\_vi\_300}) and mathematical reasoning (\texttt{global\_mgsm\_vi\_250}) at $B{=}1$ (full), $B{=}8$ (\texttt{sweep64}), and sampling ($B{=}1, T{=}0.6, p{=}0.95, k{=}0$). A stark task asymmetry emerges on Vietnamese: on multi-step mathematical reasoning ($B{=}1, T{=}0$), block-parallel drafters dominate, with \textbf{\texttt{DSpark}} ($K{=}7$) cutting TPOT from 13.30~ms to \textbf{4.47~ms} (\textbf{2.98$\times$} speedup, 227.0~tok/s, $\tau{=}3.80$) and \texttt{DFlash} ($K{=}7$) reaching 4.89~ms (2.72$\times$, $\tau{=}3.37$), far ahead of autoregressive \texttt{Qwen3-0.6B} ($K{=}5$, 6.16~ms, 2.16$\times$, $\tau{=}4.13$) and \texttt{EAGLE-3} ($K{=}5$, 6.39~ms, 2.08$\times$, $\tau{=}3.15$). Although \texttt{Qwen3-0.6B} achieves the highest $\tau$ on both tasks, its five sequential draft passes inflate per-step cost (25.6~ms/step vs.\ 16.8~ms/step for \texttt{DSpark}), eroding net speedup. On abstractive summarization ($B{=}1, T{=}0$), lower predictability compresses $\tau$ across hidden-state drafters ($\tau \in [1.82, 1.94]$), yielding tighter gains where \texttt{Qwen3-0.6B} (1.49$\times$, 8.99~ms, $\tau{=}2.96$) and \texttt{DSpark} (1.48$\times$, 9.03~ms, $\tau{=}1.94$) co-lead ahead of \texttt{DFlash} (1.44$\times$) and \texttt{EAGLE-3} (1.23$\times$).
-
-Scaling concurrency to $B{=}8$ widens \texttt{DSpark}'s advantage: it delivers \textbf{2.58$\times$} on math (1,444.3~tok/s vs.\ 566.6~tok/s baseline) and \textbf{1.21$\times$} on summarization (540.5 vs.\ 458.9~tok/s), outperforming \texttt{Qwen3-0.6B} (1.70$\times$ math, 1.17$\times$ sum), \texttt{DFlash} (2.35$\times$ / 1.19$\times$), and \texttt{EAGLE-3} (1.94$\times$ / 1.08$\times$). Under stochastic sampling ($T{=}0.6$), acceptance length declines only marginally across all drafters ($\Delta\tau \in [-0.13, -0.01]$), preserving $96$--$100\%$ of greedy speedup (\texttt{DSpark}: 2.88$\times$ math, 1.46$\times$ sum). Based on Step~1, we select \textbf{\texttt{DSpark}} (best parallel block drafter) and \textbf{\texttt{Qwen3-0.6B}} (best autoregressive drafter on Vietnamese summarization) for Step~2 deep systems optimization.
+Drafter-checkpoint rankings depend on the task, and speedups on summarization are substantially lower than on math reasoning. Table~\ref{tab:rq1_main} presents the main \texttt{BF16} ($B{=}1, T{=}0$) results, showing the gap between block-based and sequential drafters on math while summarization configurations stay close together. On math, the two block-based drafters (\texttt{DSpark} and \texttt{DFlash}) achieve lower TPOT than the two sequential drafters (\texttt{Qwen3-0.6B} and \texttt{EAGLE-3}). On summarization, \texttt{Qwen3-0.6B} and \texttt{DSpark} perform nearly identically (under 0.5\% apart), while \texttt{EAGLE-3} is the slowest.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{../../results/figures/step1_tpot_speedup_b1_b8.pdf}
-\caption{Step~1 BF16 comparison of TPOT (ms/token) and actual speedup across the baseline and four drafter generations on Vietnamese summarization (\texttt{XL-Sum}) and mathematical reasoning (\texttt{Global-MGSM}) at $B{=}1$ and $B{=}8$ ($T{=}0$).}
-\label{fig:step1_tpot_speedup}
+\includegraphics[width=1.00\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
+\vspace{2pt}
+\begin{minipage}{0.99\textwidth}
+\scriptsize
+\hrule height 0.4pt \vspace{2pt}
+\noindent\textbf{\texttt{Qwen/Qwen3-8B} tokenization example (\texttt{mgsm\_0191}; `\textperiodcentered{}' marks a leading space, `\texttt{|}' separates tokens, matching \texttt{question\_token\_len}):}\\
+\textbf{EN (27 tok):} \texttt{John|\allowbreak\textperiodcentered{}collects|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}for|\allowbreak\textperiodcentered{}|\allowbreak 3|\allowbreak\textperiodcentered{}hours|\allowbreak.|\allowbreak\textperiodcentered{}He|\allowbreak\textperiodcentered{}can|\allowbreak\textperiodcentered{}collect|\allowbreak\textperiodcentered{}|\allowbreak 2|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}a|\allowbreak\textperiodcentered{}minute|\allowbreak.|\allowbreak\textperiodcentered{}How|\allowbreak\textperiodcentered{}many|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}does|\allowbreak\textperiodcentered{}he|\allowbreak\textperiodcentered{}collect|\allowbreak?}\\
+\textbf{VI (36 tok, +33.3\%):} \texttt{John|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}đào|\allowbreak\textperiodcentered{}trong|\allowbreak\textperiodcentered{}|\allowbreak 3|\allowbreak\textperiodcentered{}giờ|\allowbreak.|\allowbreak\textperiodcentered{}An|\allowbreak h|\allowbreak\textperiodcentered{}ấy|\allowbreak\textperiodcentered{}có|\allowbreak\textperiodcentered{}thể|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}được|\allowbreak\textperiodcentered{}|\allowbreak 2|\allowbreak\textperiodcentered{}quả|\allowbreak\textperiodcentered{}đào|\allowbreak\textperiodcentered{}mỗi|\allowbreak\textperiodcentered{}phút|\allowbreak.|\allowbreak\textperiodcentered{}An|\allowbreak h|\allowbreak\textperiodcentered{}ấy|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}được|\allowbreak\textperiodcentered{}b|\allowbreak ao|\allowbreak\textperiodcentered{}nhiêu|\allowbreak\textperiodcentered{}quả|\allowbreak\textperiodcentered{}đào|\allowbreak?}
+\vspace{2pt}\hrule height 0.4pt
+\end{minipage}
+\caption{Cross-lingual control on the exact 64 paired \texttt{Global-MGSM} math problems (\texttt{MGSM-VI-64} vs.\ \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$). Left: TPOT speedup; center: $\tau$; right: Pass@1 (excluding truncated items: EN 61/61, VI Base 58/59, VI DSpark 55/56). Bottom: CPU tokenization of pair \texttt{mgsm\_0191}; most Vietnamese syllables occupy a single token, yet whitespace separation raises total length from 27 to 36 tokens.}
+\label{fig:step2_en_vi}
 \end{figure*}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
-\caption{Mean acceptance length ($\tau$) and draft acceptance rate ($\alpha$) across four drafters under Greedy ($T{=}0.0$) versus Sampling ($T{=}0.6, p{=}0.95, k{=}0$) at $B{=}1$.}
-\label{fig:step1_tau_alpha}
-\end{figure*}
+The highest mean acceptance length $\tau$ does not yield the lowest latency: although \texttt{Qwen3-0.6B} leads in $\tau$ on both tasks, five sequential draft steps cost 12.46~ms compared with 3.31~ms for \texttt{DSpark} (Nsight Systems, Section~\ref{subsec:rq2}). At $B{=}8$, \texttt{DSpark} retains 2.58$\times$ on math and 1.21$\times$ on summarization (by TPOT). Under stochastic sampling ($T{=}0.6, p{=}0.95, k{=}0$ on \texttt{sweep64}, Figure~\ref{fig:step1_tau_alpha} in Appendix~\ref{app:vn_pilot}), all four drafters retain 97--100\% of their greedy speedup. Based on these results, \texttt{DSpark} (block-based) and \texttt{Qwen3-0.6B} (autoregressive) are carried forward to RQ2.
 
-\paragraph{Vietnamese tokenizer fertility.}
-We evaluate the \texttt{Qwen/Qwen3-8B} tokenizer on the full source articles of
-300 \texttt{XL-Sum} examples \citep{hasan2021xlsum} and the full questions of
-250 \texttt{Global-MGSM} examples \citep{shi2022mgsm} (Table~\ref{tab:vn_fertility}).
-Using character offsets, we count tokens overlapping each lexical unit and
-partition units into Vietnamese/alphabetic text syllables and numeric or
-mathematical expressions. On \texttt{XL-Sum}, text syllables average 1.15 tokens
-per unit (13.34\% multi-subword) while numeric or mathematical units average
-3.17 (82.30\% multi-subword). On \texttt{Global-MGSM}, the corresponding
-fertilities are 1.18 (16.01\%) and 2.02 (60.47\%).
+\paragraph{Vietnamese linguistic features and exploratory correlations.}
+Tables~\ref{tab:vn_fertility} and~\ref{tab:vn_tau_corr} report \texttt{Qwen/Qwen3-8B} tokenizer fragmentation and correlations between sample features and $\tau$ (\texttt{BF16}, $B{=}1, T{=}0$, \texttt{full} split). \emph{Fertility} denotes the mean number of subword tokens per word or syllable (closer to 1 means less splitting). On Vietnamese prose, fertility is low (1.15--1.18), yet whitespace-separated single syllables still increase total input token counts relative to English; numeric/expression units fragment more heavily (2.02--3.17; 60.47--82.30\% multi-subword). Spearman $\rho$ measures monotonic correlation ($-1$ to $+1$) between each feature and $\tau$. In Table~\ref{tab:vn_tau_corr}, summarization $\tau$ correlates positively with post-hoc extractive density ($\rho{=}0.611\text{--}0.749$) and bigram overlap ($\rho{=}0.615\text{--}0.732$): when a summary reuses contiguous phrases directly from the source article, both drafter and target agree more readily on upcoming tokens, lengthening accepted prefixes. On math, $\tau$ correlates positively with solution length for the three hidden-state drafters ($\rho{=}0.467\text{--}0.512$, vs.\ 0.072 for \texttt{Qwen3-0.6B}), while multi-subword splitting rate shows no negative correlation with $\tau$ ($|\rho| \le 0.032$ on math; $\rho{=}0.189\text{--}0.238$ on summarization). These correlations are exploratory on post-hoc features, not causal evidence, and do not rule out tokenizer effects.
 
 \begin{table}[t]
 \centering
-\small
+\scriptsize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{1.8pt}
 \begin{tabular}{@{}llrrr@{}}
 \toprule
-\textbf{Dataset} & \textbf{Segment} & \textbf{Units} & \textbf{Fertility} & \textbf{Multi (\%)} \\
+\textbf{Split ($N$)} & \textbf{Unit Group} & \textbf{Units} & \textbf{Fert.} & \textbf{Multi-sub.} \\
 \midrule
-\texttt{XL-Sum} & Text syllables & 160,259 & 1.15 & 13.34 \\
-\texttt{XL-Sum} & Numeric / Math & 2,520 & 3.17 & 82.30 \\
-\texttt{XL-Sum} & Overall & 162,779 & 1.18 & 14.41 \\
+\texttt{XL-Sum} (300) & Prose & 160,259 & 1.15 & 13.34\% \\
+\texttt{XL-Sum} (300) & Num./Expr. & 2,520 & 3.17 & 82.30\% \\
+\texttt{XL-Sum} (300) & All & 162,779 & 1.18 & 14.41\% \\
 \midrule
-\texttt{Global-MGSM} & Text syllables & 13,667 & 1.18 & 16.01 \\
-\texttt{Global-MGSM} & Numeric / Math & 812 & 2.02 & 60.47 \\
-\texttt{Global-MGSM} & Overall & 14,479 & 1.22 & 18.50 \\
+\texttt{G-MGSM} (250) & Prose & 13,667 & 1.18 & 16.01\% \\
+\texttt{G-MGSM} (250) & Num./Expr. & 812 & 2.02 & 60.47\% \\
+\texttt{G-MGSM} (250) & All & 14,479 & 1.22 & 18.50\% \\
 \bottomrule
 \end{tabular}
-\caption{Qwen3-8B tokenizer fertility and multi-subword split ratio on frozen Vietnamese benchmarks.}
+\caption{Fertility and multi-subword split rate of the \texttt{Qwen/Qwen3-8B} tokenizer on the full Vietnamese splits (punctuation excluded).}
 \label{tab:vn_fertility}
 \end{table}
 
-\paragraph{Acceptance analysis.}
-For each drafter, we analyze request-level mean acceptance length $\tau$ in the
-full batch-size-1, temperature-0 runs ($n=300$ on \texttt{XL-Sum}; $n=250$ on
-\texttt{Global-MGSM}; Table~\ref{tab:vn_tau_corr}). On Vietnamese summarization,
-$\tau$ correlates strongly and positively with source copying: Spearman $\rho$
-for extractive density reaches 0.749 (\texttt{EAGLE-3}), 0.688 (\texttt{DFlash}),
-0.672 (\texttt{DSpark}), and 0.611 (\texttt{Qwen3-0.6B}), while bigram overlap
-reaches 0.732, 0.668, 0.681, and 0.615, respectively (all $p < 10^{-4}$). Moving
-from the lowest to highest extractive-density quartile raises mean $\tau$ from
-1.67 to 2.16 on \texttt{EAGLE-3} and from 1.73 to 2.17 on \texttt{DSpark}.
-Subword fragmentation in generated Vietnamese words shows a modest positive
-correlation with $\tau$ ($\rho \in [0.189, 0.238]$, $p \le 0.0011$), because
-once a multi-subword syllable begins, its trailing diacritic piece is highly
-predictable, whereas longer source articles slightly reduce $\tau$
-($\rho \in [-0.230, -0.178]$). On \texttt{Global-MGSM}, $\tau$ increases with
-output token length for the three hidden-state/block drafters ($\rho = 0.512$
-for \texttt{DFlash}, $0.479$ for \texttt{DSpark}, $0.467$ for \texttt{EAGLE-3};
-$p < 10^{-4}$) as longer step-by-step derivations contain more templated
-Vietnamese reasoning phrases, while remaining flat for \texttt{Qwen3-0.6B}
-($\rho = 0.072$, $p = 0.260$); numeric token ratio exhibits only a weak effect
-($\rho = 0.198$ for \texttt{Qwen3-0.6B} and $|\rho| \le 0.073$ for the remaining
-drafters).
-
 \begin{table}[t]
 \centering
-\small
+\scriptsize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{1.6pt}
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
-\textbf{Task} & \textbf{Feature ($\rho$)} & \textbf{0.6B} & \textbf{E3} & \textbf{DF} & \textbf{DS} \\
+\textbf{Task ($N$)} & \textbf{Feature ($\rho$)} & \textbf{0.6B} & \textbf{E3} & \textbf{DF} & \textbf{DS} \\
 \midrule
-Sum & Extractive density & .611 & .749 & .688 & .672 \\
-Sum & Bigram overlap & .615 & .732 & .668 & .681 \\
-Sum & Source token len. & $-.178$ & $-.230$ & $-.201$ & $-.189$ \\
-Sum & Subword frag. ratio & .189 & .196 & .208 & .238 \\
+Summ.\ (300) & Extractive density & 0.611 & 0.749 & 0.688 & 0.672 \\
+Summ.\ (300) & Bigram overlap & 0.615 & 0.732 & 0.668 & 0.681 \\
+Summ.\ (300) & Source length & $-0.178$ & $-0.230$ & $-0.201$ & $-0.189$ \\
+Summ.\ (300) & Multi-sub.\ rate & 0.189 & 0.196 & 0.208 & 0.238 \\
 \midrule
-Math & Output token len. & .072 & .467 & .512 & .479 \\
-Math & Numeric/sym. ratio & .198 & $-.064$ & $-.012$ & $-.073$ \\
-Math & Subword frag. ratio & .032 & $-.009$ & $-.002$ & .013 \\
+Math (250) & Solution length & 0.072 & 0.467 & 0.512 & 0.479 \\
+Math (250) & Num./sym.\ ratio & 0.198 & $-0.064$ & $-0.012$ & $-0.073$ \\
+Math (250) & Multi-sub.\ rate & 0.032 & $-0.009$ & $-0.002$ & 0.013 \\
 \bottomrule
 \end{tabular}
-\caption{Spearman rank correlation ($\rho$) between Vietnamese linguistic features and request-level $\tau$ at $B{=}1, T{=}0$ (\textbf{0.6B}: \texttt{Qwen3-0.6B}, \textbf{E3}: \texttt{EAGLE-3}, \textbf{DF}: \texttt{DFlash}, \textbf{DS}: \texttt{DSpark}).}
+\caption{Exploratory Spearman correlations ($\rho$) with $\tau$ (\texttt{BF16}, $B{=}1, T{=}0$, \texttt{full} split). \textbf{0.6B}: \texttt{Qwen3-0.6B}, \textbf{E3}: \texttt{EAGLE-3}, \textbf{DF}: \texttt{DFlash}, \textbf{DS}: \texttt{DSpark}.}
 \label{tab:vn_tau_corr}
 \end{table}
 
-\subsection{Step 2: Systems Optimization and GPU Bottleneck Profiling}
-\label{subsec:step2_results}
-
-\paragraph{Axis 1: Batch Scaling, Depth $K$, and Adaptive Verification.}
-Figure~\ref{fig:step2_bk_crossover} and Figure~\ref{fig:step2_adaptive} summarize Step~2 Axis~1 on \texttt{BF16} across $B \in \{1, 2, 4, 8, 16, 32\}$ (using \texttt{in\_sweep64}-aligned $B{=}1$ values). Increasing verification load $B(K{+}1)$ steadily erodes speculative gains as target verification transitions from memory-bound to compute-bound. On low-$\tau$ summarization, fixed-depth \texttt{DSpark} ($K{=}7$) declines from 1.45$\times$ ($B{=}1$) to 1.21$\times$ ($B{=}8$) and 1.03$\times$ ($B{=}16$), crossing below break-even to 0.85$\times$ at $B{=}32$ ($B(K{+}1){=}256$); on high-$\tau$ math, it remains positive at 1.54$\times$ (2,773.9~tok/s) even at $B{=}32$. Trimming draft depth to $K{=}3$ at $B{=}32$ mitigates verification overhead (\texttt{DSpark}: $0.85\times \to 0.97\times$ sum, $1.54\times \to 1.60\times$ math; \texttt{Qwen3-0.6B}: $0.79\times \to 0.97\times$ sum, $1.10\times \to 1.26\times$ math). In our paired \texttt{TRITON\_ATTN} evaluation, \texttt{DSpark} Adaptive Verification (\texttt{adapt}) trails Fixed-$K{=}7$ (\texttt{k7triton}) slightly at $B \le 8$ due to dynamic control overhead, but surpasses it at high batch sizes, recovering net speedup at $B{=}32$ on both summarization (\textbf{1.03$\times$} vs.\ 0.90$\times$; 1,051.7 vs.\ 915.7~tok/s) and math (\textbf{1.74$\times$} vs.\ 1.63$\times$; 3,132.4 vs.\ 2,934.0~tok/s).
-
-\begin{figure*}[t]
+\begin{table*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_bk_crossover.pdf}
-\caption{Step~2 Axis~1: Speculative depth sweep ($K \in \{3, 5, 7\}$) and speedup versus verification load $B \times (K{+}1)$ on \texttt{BF16} \texttt{Qwen3-8B}, illustrating the compute-bound crossover below $1.0\times$ on summarization.}
-\label{fig:step2_bk_crossover}
-\end{figure*}
+\scriptsize
+\renewcommand{\arraystretch}{0.88}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lc ccc ccc@{}}
+\toprule
+\textbf{Task} & \textbf{$B$} & \textbf{\texttt{BF16} Base / DS} & \textbf{\texttt{W8A8} Base / DS} & \textbf{\texttt{W4A16} Base / DS} & \textbf{Spd \texttt{BF16}} & \textbf{Spd \texttt{W8A8}} & \textbf{Spd \texttt{W4A16}} \\
+\midrule
+Summ. & 1 & 13.35 / 9.18 & 9.38 / 7.13 & 6.18 / \textbf{5.73} & 1.45$\times$ & 1.31$\times$ & 1.08$\times$ \\
+Summ. & 8 & 16.81 / 13.91 & 12.37 / 11.10 & \textbf{11.00} / 13.69 & 1.21$\times$ & 1.11$\times$ & 0.80$\times$ \\
+Summ. & 32 & 30.09 / 35.42 & \textbf{22.39} / 27.15 & 27.51 / 41.05 & 0.85$\times$ & 0.82$\times$ & 0.67$\times$ \\
+\midrule
+Math & 1 & 13.31 / 4.53 & 9.39 / 3.58 & 6.25 / \textbf{2.77} & 2.94$\times$ & 2.62$\times$ & 2.26$\times$ \\
+Math & 8 & 14.07 / 5.45 & 10.48 / \textbf{4.58} & 7.39 / 4.83 & 2.58$\times$ & 2.29$\times$ & 1.53$\times$ \\
+Math & 32 & 17.57 / 11.40 & 13.60 / \textbf{9.16} & 11.87 / 12.59 & 1.54$\times$ & 1.48$\times$ & 0.94$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Target-model quantization sweep (\texttt{sweep64}, $T{=}0$, \texttt{DSpark} $K{=}7$ drafter kept in \texttt{BF16}). Middle three columns report TPOT (ms/token); bold marks the lowest TPOT per row. Right three columns report TPOT speedup relative to the same-precision Base. Measured throughput at $B{=}32$: math \texttt{W8A8+DS} 3,453.6~tok/s, \texttt{W4A16 Base} 2,687.4~tok/s, \texttt{W4A16+DS} 2,509.2~tok/s; summarization \texttt{W8A8 Base} 1,393.5~tok/s, \texttt{W8A8+DS} 1,133.7~tok/s.}
+\label{tab:rq2_quant}
+\end{table*}
+
+\paragraph{English--Vietnamese math control.}
+Figure~\ref{fig:step2_en_vi} directly compares the 64 paired \texttt{Global-MGSM} problems between Vietnamese and English (\texttt{BF16}, $B{=}1, T{=}0$), showing the drop in $\tau$ (center) and the speedup-ranking reversal between \texttt{EAGLE-3} and \texttt{Qwen3-0.6B} (left) on Vietnamese. Moving from English to Vietnamese, $\tau$ drops roughly 10\% for \texttt{EAGLE-3} ($3.53 \to 3.14$; $-11.1\%$) and \texttt{DSpark} ($4.19 \to 3.77$; $-9.9\%$), whereas \texttt{Qwen3-0.6B} drops only about 1\% ($4.13 \to 4.08$; $-1.1\%$). As a result, on English \texttt{EAGLE-3} outpaces \texttt{Qwen3-0.6B} (2.35$\times$ vs.\ 2.15$\times$), whereas on Vietnamese the two are close (2.07$\times$ vs.\ 2.13$\times$, roughly a 3\% gap in single-run timing). In length, the 64 Vietnamese prompts use 30.4\% more tokens than English including punctuation (34.1\% excluding punctuation). The $\tau$ drop may relate to the share of Vietnamese in drafter training data, but this EN--VI control does not directly support that hypothesis: besides covering only math and not separating language from translation artifacts, a CPU check across 7 \texttt{global\_\allowbreak mgsm\_\allowbreak vi\_\allowbreak 250} runs (Table~\ref{tab:think_lang_audit}, Appendix~\ref{app:think_lang}) shows that although the prompt (\texttt{configs/\allowbreak prompts/\allowbreak math\_\allowbreak thinking.yaml}) instructs reasoning strictly in Vietnamese, \texttt{Qwen3-8B} does not comply inside \texttt{<think>}: 92.8--96.8\% of solutions (232--242/250) contain more English stopwords than diacritic-bearing Vietnamese words (only text after \texttt{</think>} remains Vietnamese). Consequently, the math--summarization gap confounds task with generation language, and the EN--VI control primarily varies prompt language.
+
+\subsection{RQ2: System Limits and GPU Bottlenecks}
+\label{subsec:rq2}
+
+Speedups narrow as batch size increases, the target model is quantized, or input context grows longer. The next four paragraphs examine each axis on \texttt{sweep64} ($B{=}1$ filtered to the exact 64 shared \texttt{in\_sweep64 == true} IDs).
+
+\paragraph{Batch size, draft depth $K$, and Adaptive Verification.}
+As verification load $B(K{+}1)$ grows, fixed-depth speculative decoding degrades sharply on summarization (low $\tau$): at $B{=}32$, both \texttt{DSpark} ($K{=}7$) and \texttt{Qwen3-0.6B} ($K{=}5$) run slower than \texttt{BF16} Base. Sweeping $K \in \{3, 5, 7\}$ (Figure~\ref{fig:step2_bk_crossover} and Table~\ref{tab:ksweep_tau_alpha}, Appendix~\ref{app:sys_ext}) shows that on \texttt{BF16} summarization at $B{=}1$, reducing \texttt{Qwen3-0.6B} from $K{=}5$ to $K{=}3$ raises speedup to 1.58$\times$ (highest among measured \texttt{BF16} $B{=}1$ configurations; \texttt{DSpark} was not swept for $K$ at $B{=}1$). Figure~\ref{fig:step2_adaptive} shows the paired comparison on the same \texttt{TRITON\_ATTN} backend, with the crossover starting at $B{=}16$ where the solid curve (\emph{Adaptive}) rises above the dashed curve (Fixed-$K{=}7$). Specifically, \emph{Adaptive Verification} incurs a 1.3--7.0\% TPOT overhead for $B \le 8$, becomes beneficial from $B{=}16$, and at $B{=}32$ lifts TPOT speedup from 1.63$\times$ to 1.74$\times$ on math and from 0.90$\times$ to 1.03$\times$ (near break-even) on summarization.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{../../results/figures/step2_triton_fixed_vs_adaptive.pdf}
-\caption{Paired \texttt{TRITON\_ATTN} comparison of \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) versus Adaptive Verification (\texttt{adapt}) across $B \in \{1..32\}$, showing high-batch recovery at $B \in \{16, 32\}$.}
+\caption{Paired comparison on \texttt{BF16} using the same \texttt{TRITON\_ATTN} backend (\texttt{sweep64}, $T{=}0$) between \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) and \emph{Adaptive Verification} (\texttt{adapt}) across $B \in \{1..32\}$.}
 \label{fig:step2_adaptive}
 \end{figure*}
 
-\paragraph{Axis 2: Target Quantization and Speedup Headroom Compression.}
-As shown in Figure~\ref{fig:step2_quant_headroom}, compressing the target weights monotonically narrows internal speculative speedup headroom because a faster target leaves less verification latency to amortize a fixed \texttt{BF16} drafter. On summarization ($B{=}1$, \texttt{sweep64}), \texttt{DSpark}'s speedup over its precision-matched baseline drops from \textbf{1.45$\times$} (\texttt{BF16}) to \textbf{1.31$\times$} (\texttt{W8A8}) and \textbf{1.08$\times$} (\texttt{W4A16}), dipping below $1.0\times$ at $B{=}8$ (0.80$\times$) and $B{=}32$ (0.67$\times$) under \texttt{W4A16}. Nevertheless, on high-$\tau$ mathematical reasoning, combining quantization with \texttt{DSpark} yields the best absolute regimes: \textbf{\texttt{W4A16 + DSpark}} achieves the lowest single-request latency across all 184 runs (\textbf{2.68~ms/tok}, 372.8~tok/s, 2.33$\times$ over \texttt{W4A16 base} and 4.96$\times$ over \texttt{BF16 base}), while \textbf{\texttt{W8A8 + DSpark}} reaches peak system throughput at $B{=}32$ (\textbf{3,453.6~tok/s}, 1.48$\times$ over \texttt{W8A8 base}) via A100 INT8 Tensor Cores.
-
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_quant_headroom.pdf}
-\caption{Step~2 Axis~2: Compression of internal SpecDecode speedup headroom relative to each precision-matched baseline (\texttt{BF16} $\to$ \texttt{W8A8} $\to$ \texttt{W4A16}) across $B \in \{1, 8, 32\}$.}
-\label{fig:step2_quant_headroom}
+\includegraphics[width=0.96\textwidth]{../../results/figures/nsys_step_breakdown.pdf}
+\caption{Per-step decode-latency breakdown across 8 steady-state configurations (40 steps/point) measured with Nsight Systems on A100; the 7 standard-context points run on \texttt{xlsum\_vi\_sweep64} and the 16K point runs on \texttt{longctx\_xlsum\_16k} ($T{=}0$, \texttt{max\_tokens=128}, \texttt{ignore\_eos=True}).}
+\label{fig:nsys_step_breakdown}
 \end{figure*}
 
-\paragraph{Axes 3 \& 4: CUDA Graph Sensitivity, Long-Context Scaling, and EN--VI Control.}
-Disabling CUDA Graphs (\texttt{--enforce-eager}, Figure~\ref{fig:step2_cg_ctx} top) penalizes multi-step autoregressive \texttt{Qwen3-0.6B} severely: its $B{=}1$ TPOT inflates $3.55\times$ on summarization ($8.9 \to 31.6$~ms, 0.65$\times$ slower than eager baseline) and $3.62\times$ on math ($6.3 \to 22.8$~ms, 0.90$\times$) due to five sequential host-dispatched draft passes. Single-pass \texttt{DSpark} degrades only $1.39\times$--$1.45\times$ ($9.2 \to 12.8$~ms sum; $4.5 \to 6.5$~ms math), amplifying its relative gain over eager baseline (1.60$\times$ sum, 3.17$\times$ math). Across context lengths from 1K to 16K (Figure~\ref{fig:step2_cg_ctx} bottom), both drafters start near 1.45$\times$ at 1K ($B{=}1$) but cross below 1.0$\times$ at 8K (\texttt{DSpark}: 0.81$\times$) and 16K (\texttt{Qwen3-0.6B}: 0.80$\times$; \texttt{DSpark}: 0.60$\times$), and already drop below 1.0$\times$ at 4K when $B{=}4$ (0.89$\times$ / 0.91$\times$). Crucially, while \texttt{Qwen3-0.6B} maintains stable $\tau$ ($2.96 \to 2.98$ across 1K--16K), \texttt{DSpark}'s $\tau$ decays monotonically ($1.88 \to 1.67 \to 1.37 \to 1.26$), compounding long-context attention overhead. Figure~\ref{fig:step2_en_vi} further visualizes the paired cross-lingual control on \texttt{MGSM-EN-64} vs.\ \texttt{MGSM-VI-64}, confirming that hidden-state drafters lose ${\sim}0.4$ accepted tokens on Vietnamese while multilingual \texttt{Qwen3-0.6B} stays nearly language-invariant.
+\paragraph{Target-model quantization.}
+Table~\ref{tab:rq2_quant} compares three precision levels while keeping the drafter in \texttt{BF16}, reporting both TPOT (middle three columns) and internal speedup relative to the same-precision Base (right three columns). Compressing the target model lowers internal speedup across all tasks and batch sizes. A crossover appears on math: at $B{=}1$, \texttt{W4A16 + DSpark} achieves the lowest TPOT (2.77~ms), yet from $B{=}8$ onward \texttt{W8A8 + DSpark} pulls ahead (4.58 vs.\ 4.83~ms at $B{=}8$; 9.16 vs.\ 12.59~ms at $B{=}32$). At $B{=}32$, peak measured throughput on math belongs to \texttt{W8A8 + DSpark} (3,453.6~tok/s vs.\ 2,347.2~tok/s for \texttt{W8A8 Base}), whereas on summarization it belongs to \texttt{W8A8 Base} without a drafter (1,393.5~tok/s vs.\ 1,133.7~tok/s with \texttt{DSpark} and 1,129.0~tok/s for \texttt{W4A16 Base}). The 0.94$\times$ (\texttt{W4A16}, math $B{=}32$) and 0.82$\times$ (\texttt{W8A8}, summarization $B{=}32$) entries are TPOT speedups against their respective same-precision Base.
 
-\begin{figure*}[t]
+\paragraph{CUDA Graph and long context.}
+Disabling CUDA Graph (\texttt{--enforce-eager}, Figure~\ref{fig:step2_cg_ctx} in Appendix~\ref{app:sys_ext}) increases $B{=}1$ TPOT for \texttt{Qwen3-0.6B} by 3.54--3.64$\times$ (slower than \texttt{base eager}) due to sequential kernel launches, while \texttt{DSpark} rises by only 1.39--1.43$\times$. On concatenated long contexts (\texttt{BF16}, fixed $K$, \texttt{ignore\_eos=True}, 128 generated tokens, 16--24 samples), speedup steadily declines: at $B{=}1$, 8K yields negligible gain (\texttt{Qwen3-0.6B}: 1.004$\times$; \texttt{DSpark}: 0.81$\times$) and 16K runs slower than Base (0.80$\times$ / 0.60$\times$); at $B{=}4$, both fall below 1.0$\times$ starting at 4K. Single-run TTFT at $B{=}4$, 16K is 3.31~s (\texttt{Base}), 4.71~s (\texttt{Qwen3-0.6B}), and 3.23~s (\texttt{DSpark}).
+
+\begin{table*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.4em]
-\includegraphics[width=0.92\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
-\caption{Step~2 Axes~3 \& 4: Top: Full CUDA Graph versus \texttt{--enforce-eager} at $B \in \{1, 8\}$. Bottom: Context-length scaling across 1K--16K tokens (\texttt{longctx\_xlsum}) at $B \in \{1, 4\}$.}
-\label{fig:step2_cg_ctx}
-\end{figure*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
-\caption{Paired cross-lingual control across the exact same 64 \texttt{Global-MGSM} problems (\texttt{MGSM-VI-64} vs.\ \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$): speedup, mean acceptance length ($\tau$), and Pass@1.}
-\label{fig:step2_en_vi}
-\end{figure*}
-
-\paragraph{GPU Hardware Profiling with Nsight Systems.}
-Figure~\ref{fig:nsys_profiling} decomposes 8 representative A100 steady-state configurations (all satisfying additive step-sum error $<0.001$~ms). Four hardware mechanisms explain all observed system trends: (1)~\texttt{BF16 Base} at $B{=}1$ is strictly memory-bound (13.44~ms/step, 74.0\% DRAM bandwidth, 23.6\% Tensor Core active); (2)~\texttt{Qwen3-0.6B} spends 12.46~ms (\textbf{47.6\%}) drafting plus 1.38~ms CPU launch overhead (26.17~ms/step), whereas single-pass \texttt{DSpark} cuts draft time $3.77\times$ to 3.31~ms (19.6\%) with only 0.21~ms CPU overhead (16.84~ms/step); (3)~at $B{=}16$, \texttt{BF16 DSpark} shifts toward compute saturation (DRAM drops $74.6\% \to 56.7\%$, Tensor Core doubles $24.4\% \to 45.8\%$), while \texttt{W4A16 DSpark} at $B{=}1$ halves target verify time ($13.32 \to 6.40$~ms), raising the unchanged 3.30~ms \texttt{BF16} draft share from 19.6\% to \textbf{33.3\%} (directly driving headroom compression); and (4)~at 16K context ($B{=}1$), \texttt{DSpark} attention kernel time surges \textbf{12.8$\times$} ($1.18 \to 15.15$~ms), overtaking GEMM (14.56~ms) as the dominant bottleneck (30.70~ms/step).
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/nsys_step_breakdown.pdf}\\[0.4em]
-\includegraphics[width=0.95\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
-\caption{Nsight Systems profiling across 8 steady-state A100 configurations. Top: additive step latency breakdown (Draft, Verify, CPU overhead). Bottom: A100 DRAM/SM/Tensor Core utilization and GEMM vs.\ Attention kernel split.}
-\label{fig:nsys_profiling}
-\end{figure*}
-
-\subsection{Step 3: Lossless Verification and Speed--Quality Pareto Frontier}
-
-\paragraph{Lossless Verification Across Precisions (Part 3A).}
-Although speculative decoding is theoretically distribution-preserving under
-greedy decoding ($T{=}0$) \citep{leviathan2023fast}, parallel target
-verification changes the matrix-multiply batch dimension from $M{=}1$ (GEMV)
-to $M{=}K{+}1$ (GEMM), introducing kernel-level floating-point and integer
-accumulation differences. Table~\ref{tab:lossless_exact_match} summarizes
-token-level comparisons against precision-matched \texttt{Target-only}
-baselines using exact \texttt{vllm\_api} token IDs across all 16 pairs: full
-\texttt{BF16} ($n{=}300$ \texttt{XL-Sum} \citep{hasan2021xlsum}; $n{=}250$
-\texttt{Global-MGSM} \citep{shi2022mgsm}) and \texttt{sweep64} ($n{=}64$ per
-task) for \texttt{W4A16} and \texttt{W8A8}. Crucially, across every precision,
-\textbf{zero} divergences occur at token position 0 (confirming identical
-prefill outputs), and all evaluated drafters produce \textbf{100.00\%}
-token-identical sequences when compared against each other (all four
-\texttt{BF16} drafters on full sets, and \texttt{DSpark} vs.\
-\texttt{Qwen3-0.6B} on \texttt{W4A16} and \texttt{W8A8} \texttt{sweep64}).
-This proves that divergence stems strictly from target verification kernel
-numerics rather than drafter behavior.
-
-Because \texttt{W4A16} Marlin kernels \citep{frantar2024marlin} accumulate in
-FP16/BF16, \texttt{W4A16} mirrors the \texttt{BF16} drift profile
-(48.44\% vs.\ 48.67\% sequence exact match on summarization; median first
-divergence at tokens 77 vs.\ 86). By contrast, \texttt{W8A8} INT8 kernels
-\citep{xiao2023smoothquant} exhibit higher sensitivity between $M{=}1$ and
-$M{=}K{+}1$, reducing sequence exact match to 0.00\% (median first divergence
-at tokens 22 on summarization and 43 on math). Nevertheless, semantic
-correctness remains preserved on non-truncated math derivations: zero final
-answers flip across all 221 non-truncated \texttt{BF16} pairs (0/221) and all
-53 non-truncated \texttt{W8A8} pairs (0/53), while only 2/56 non-truncated
-\texttt{W4A16} pairs flip symmetrically, leaving \texttt{sweep64} Pass@1
-identical at 82.81\% for both \texttt{base} and \texttt{DSpark}.
-
-\begin{table}[t]
-\centering
-\small
-\begin{tabular}{@{}llrrrr@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.83}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l cccc ccc@{}}
 \toprule
-\textbf{Prec. (N)} & \textbf{Task} & \textbf{Seq EM} & \textbf{Tok M.} & \textbf{Med Div} & \textbf{Flip} \\
+ & \multicolumn{4}{c}{\textbf{Math (\texttt{Global-MGSM}, $N{=}250$, $B{=}1, T{=}0$)}} & \multicolumn{3}{c}{\textbf{Summarization (\texttt{XL-Sum}, $N{=}300$, $B{=}1, T{=}0$)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-8}
+\textbf{Configuration} & \textbf{TPOT (Spd)} & \textbf{Pass@1} & \textbf{Trunc.} & \textbf{Non-trunc.} & \textbf{TPOT (Spd)} & \textbf{ROUGE-L} & \textbf{Judge (1--5)} \\
 \midrule
-\texttt{BF16} (300) & \texttt{XL-Sum} & 48.67\% & 77.22\% & 86.0 & N/A \\
-\texttt{BF16} (250) & \texttt{G-MGSM} & 14.00\% & 31.12\% & 148.0 & 0/221 \\
-\midrule
-\texttt{W4A16} (64) & \texttt{XL-Sum} & 48.44\% & 76.18\% & 77.0 & N/A \\
-\texttt{W4A16} (64) & \texttt{G-MGSM} & 12.50\% & 28.91\% & 162.0 & 2/56 \\
-\midrule
-\texttt{W8A8} (64) & \texttt{XL-Sum} & 0.00\% & 26.04\% & 22.0 & N/A \\
-\texttt{W8A8} (64) & \texttt{G-MGSM} & 0.00\% & 10.58\% & 43.0 & 0/53 \\
+\texttt{BF16 Base} & 13.30 (1.00$\times$) & 88.80\% & 8.00\% & 96.52\% & 13.36 (1.00$\times$) & 13.85 & 4.921 \\
+\texttt{BF16 + DSpark} ($K{=}7$) & 4.47 (2.98$\times$) & 87.20\% & 9.60\% & 96.02\%$^{*}$ & 9.03 (1.48$\times$) & 13.86 & 4.927 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 3.55 (3.75$\times$) & 88.00\% & 8.00\% & 95.65\% & 7.06 (1.89$\times$) & 14.10 & 4.921 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & \textbf{2.68 (4.96$\times$)} & 85.60\% & 7.60\% & 92.64\% & \textbf{5.65 (2.36$\times$)} & 13.76 & 4.903 \\
 \bottomrule
 \end{tabular}
-\caption{Part 3A lossless exact-match verification against precision-matched \texttt{Target-only} baselines at $B{=}1, T{=}0$ (\texttt{vllm\_api} token IDs). Inter-drafter sequence EM is 100.00\% across every precision and task, with 0 position-0 divergences. \textbf{Flip} counts answer-changing divergences among non-truncated math pairs.}
-\label{tab:lossless_exact_match}
-\end{table}
+\caption{Combined RQ3 quality table ($B{=}1, T{=}0$, \texttt{full} split). Speedup (Spd) is computed by TPOT relative to \texttt{BF16 Base}. Only the lowest TPOT (highest speedup) is bolded; quality columns are not bolded because differences among the four configurations are not statistically significant. Summarization has 0\% truncation across all four configurations. $^{*}$In \texttt{BF16+DSpark}, sample \texttt{mgsm\_0112} was truncated yet still yielded the correct extracted answer, giving 217/226 on non-truncated items (218/250 overall). Measured throughput (tok/s) math/summarization: \texttt{BF16 Base} 74.8/72.2; \texttt{BF16+DS} 227.0/104.4; \texttt{W8A8+DS} 285.5/134.9; \texttt{W4A16+DS} 372.8/159.4.}
+\label{tab:rq3_quality}
+\end{table*}
 
-\paragraph{Vietnamese Mathematical Reasoning Quality and Error Analysis (Part 3B).}
-Table~\ref{tab:math_eval_quant} reports full 250-sample \texttt{Global-MGSM}
-accuracy and failure rates across the three target precisions. All four
-\texttt{BF16} drafters achieve identical 87.20\% Pass@1 ($-$1.60 pp vs.\
-\texttt{BF16 Base} at 88.80\%) with 0.00\% CJK leakage and 0.40\% repetition
-loops; paired inspection confirms \textbf{zero} non-truncated regressions, as
-all 8 samples solved by \texttt{BF16 Base} but missed by \texttt{BF16 + DSpark}
-are \texttt{max\_tokens=2048} truncations. Combining \texttt{DSpark} with
-\texttt{W8A8} raises decoding throughput from 75.2 to 281.6 tok/s
-(3.75$\times$ over \texttt{BF16 Base}) while preserving 88.00\% Pass@1
-($-$0.80 pp vs.\ \texttt{BF16 Base}, $+$0.80 pp vs.\ \texttt{BF16 + DSpark}),
-0.00\% CJK leakage, 0.00\% repetition loops, and \textbf{zero} non-truncated
-regressions relative to \texttt{BF16 Base} (all 10 non-truncated errors in
-\texttt{W8A8 + DSpark} also fail on \texttt{BF16 Base} or \texttt{BF16 + DSpark}).
-
-Pushing throughput further to 372.6 tok/s (4.96$\times$ over \texttt{BF16 Base})
-with \texttt{W4A16 + DSpark} lowers Pass@1 to 85.60\% ($-$3.20 pp). Manual audit
-of all outputs confirms 100\% parser accuracy on every non-truncated sample
-(using the standardized \texttt{primary\_prefix} extractor) and isolates
-\textbf{6 genuine non-truncated reasoning regressions} introduced by 4-bit
-weight quantization (\texttt{mgsm\_0048}, \texttt{mgsm\_0065},
-\texttt{mgsm\_0115}, \texttt{mgsm\_0162}, \texttt{mgsm\_0164},
-\texttt{mgsm\_0223}), alongside 6 offsetting recoveries on \texttt{BF16 Base}
-failures. These 6 regressions stem from omitted sub-quantities in multi-entity
-word problems, boundary inequality slips ($50D < 300$ rounded down to 5
-instead of solving $50D = 300$), and occasional literal placeholder tag leakage
-from the prompt template, whereas \texttt{max\_tokens=2048}
-truncation remains the dominant error source across all precisions (7.60\%--9.60\%).
-
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\small
-\begin{tabular}{@{}lrrrrrr@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.83}
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}l cccc ccc@{}}
 \toprule
-\textbf{Configuration} & \textbf{tok/s} & \textbf{Pass@1} & \textbf{CJK} & \textbf{Rep} & \textbf{Trunc} & \textbf{Tok} \\
+ & \multicolumn{4}{c}{\textbf{Math (\texttt{global\_mgsm\_vi\_sweep64}, $N{=}64$)}} & \multicolumn{3}{c}{\textbf{Summarization (\texttt{xlsum\_vi\_sweep64}, $N{=}64$)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-8}
+\textbf{Config ($B{=}1, T{=}0$)} & \textbf{Pass@1} & \textbf{Trunc.} & \textbf{Non-trunc.} & \textbf{McNemar vs.\ Base} & \textbf{ROUGE-1} & \textbf{ROUGE-2} & \textbf{ROUGE-L} \\
 \midrule
-\texttt{BF16 Base} & 75.2 & 88.80\% & 0.00\% & 0.40\% & 8.00\% & 789.5 \\
-\texttt{BF16 + DSpark} & 223.6 & 87.20\% & 0.00\% & 0.40\% & 9.60\% & 790.9 \\
-\texttt{W8A8 + DSpark} & 281.6 & 88.00\% & 0.00\% & 0.00\% & 8.00\% & 777.4 \\
-\texttt{W4A16 + DSpark} & 372.6 & 85.60\% & 0.00\% & 0.00\% & 7.60\% & 828.8 \\
+\texttt{BF16 Base} & 58/64 (90.62\%) & 5/64 (7.81\%) & 58/59 (98.31\%) & --- & 20.86 & 8.59 & 13.44 \\
+\texttt{BF16 + DSpark} ($K{=}7$) & 55/64 (85.94\%) & 8/64 (12.50\%) & 55/56 (98.21\%) & $b{=}3, c{=}0, p{=}0.2500$ & 20.93 & 8.51 & 13.46 \\
+\texttt{W8A8 Base} & 53/64 (82.81\%) & 8/64 (12.50\%) & 53/56 (94.64\%) & vs.\ BF16: $b{=}6, c{=}1, p{=}0.1250$ & 20.90 & 8.76 & 13.54 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 53/64 (82.81\%) & 10/64 (15.62\%) & 53/54 (98.15\%) & $b{=}1, c{=}1, p{=}1.0000$ & 20.56 & 8.64 & 13.64 \\
+\texttt{W4A16 Base} & 53/64 (82.81\%) & 7/64 (10.94\%) & 53/57 (92.98\%) & vs.\ BF16: $b{=}7, c{=}2, p{=}0.1797$ & 20.09 & 8.40 & 13.25 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & 53/64 (82.81\%) & 6/64 (9.38\%) & 53/58 (91.38\%) & $b{=}2, c{=}2, p{=}1.0000$ & 20.49 & 8.47 & 13.32 \\
 \bottomrule
 \end{tabular}
-\caption{Part 3B mathematical reasoning evaluation on full \texttt{Global-MGSM} ($n{=}250$, $B{=}1, T{=}0$). Speed is $1000/\text{pr\_tpot\_mean\_ms}$. All four \texttt{BF16} drafters match \texttt{BF16 + DSpark} identically.}
-\label{tab:math_eval_quant}
-\end{table}
+\caption{2$\times$3 matrix separating quantization from drafter effects on the exact 64 shared IDs of \texttt{sweep64} ($B{=}1, T{=}0$). On non-truncated intersections between Base and DSpark: \texttt{BF16} (56 items, 0 discordant), \texttt{W8A8} (53 items, 0 discordant), \texttt{W4A16} (56 items, 1 item where Base is correct and DSpark is wrong: \texttt{mgsm\_0065}; 1 item shifting between two wrong answers: \texttt{mgsm\_0160}).}
+\label{tab:a1_quant_split}
+\end{table*}
 
-\paragraph{English Cross-Lingual Control (\texttt{MGSM-EN-64}).}
-To isolate Vietnamese-specific effects from general reasoning capacity, we
-evaluate four \texttt{BF16} configurations (\texttt{base},
-\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, and \texttt{DSpark}) on the exact same
-64 \texttt{Global-MGSM} \citep{shi2022mgsm} problems in English
-(\texttt{global\_mgsm\_en\_sweep64}, $B{=}1, T{=}0$,
-\texttt{enable\_thinking=true}). Using the standardized English prefix
-(\texttt{Final Answer: <number>}), all four configurations achieve identical
-\textbf{95.31\%} Pass@1 (61/64, 0 non-truncated errors, 0.00\% CJK leakage,
-0.00\% repetition loops, and 4.69\% truncation), compared with 90.62\%
-(\texttt{base}) and 85.94\% (drafters; 12.50\% truncation) on the paired
-Vietnamese 64-sample subset. On exact-match verification, \texttt{math\_en}
-mirrors Vietnamese: all three speculative drafters are 100.00\% token-identical
-to one another, achieve 12.50\% sequence EM (26.93\% token match, median first
-divergence 162.5) against \texttt{bf16\_\_base}, and produce \textbf{zero}
-answer-changing flips across all 60 non-truncated pairs (0/60). Notably,
-English boosts acceptance length $\tau$ and speedup on the two hidden-state
-drafters---\texttt{EAGLE-3} ($3.14 \to 3.53$, $+0.39$; speedup
-$2.07\times \to 2.35\times$) and \texttt{DSpark} ($3.77 \to 4.19$, $+0.41$;
-$2.94\times \to 3.32\times$)---whereas multilingual-pretrained
-\texttt{Qwen3-0.6B} remains nearly language-invariant ($4.08 \to 4.13$,
-$+0.05$; $2.13\times \to 2.15\times$). Paired linguistic analysis
-(\texttt{en\_vi\_mgsm64}) explains this gap: on the exact same 64 questions,
-Vietnamese prose requires 34.1\% more input tokens than English (4,419 vs.\ 3,295
-tokens; text fertility 1.19 vs.\ 1.05) and suffers $4.4\times$ higher
-multi-subword splitting (17.24\% vs.\ 3.90\%), while generated Vietnamese CoT
-derivations exhibit $3.4\times$ higher word fragmentation than English (18.06\%
-vs.\ 5.26\%).
+\paragraph{Per-step decode breakdown via Nsight Systems.}
+Figure~\ref{fig:nsys_step_breakdown} (and Figure~\ref{fig:nsys_hw_bottleneck}, Appendix~\ref{app:sys_ext}) profiles the summarization workload (\texttt{xlsum\_vi\_sweep64} for the 7 standard-context points and \texttt{longctx\_xlsum\_16k} for 16K; all at $T{=}0$, \texttt{max\_tokens=128}, \texttt{ignore\_eos=True}), highlighting the orange draft share and the 16K attention surge. First, at $B{=}1$, \texttt{Qwen3-0.6B} spends 47.6\% of step time in drafting (12.46~ms) versus 19.6\% (3.31~ms) for \texttt{DSpark}. Second, \texttt{W4A16} nearly halves verification time (13.32 $\to$ 6.40~ms), pushing the \texttt{BF16} draft share to 33.3\% and compressing internal speedup. Third, raising batch size to $B{=}16$ on \texttt{BF16 + DSpark} lowers memory-bandwidth pressure (DRAM 74.6\% $\to$ 56.7\%) and increases Tensor Core activity (24.4\% $\to$ 45.8\%). Fourth, at 16K context ($B{=}1$), \texttt{DSpark}'s attention kernel grows from 1.18 to 15.15~ms (roughly 49\% of total step time).
 
-\paragraph{Vietnamese summarization quality under quantization.}
-Table~\ref{tab:sum_quality_pareto} summarizes automatic ROUGE-1/2/L and
-\texttt{gemini-3.5-flash-lite} Judge scores across the full 300-article
-\texttt{XL-Sum} benchmark at $B{=}1, T{=}0$ (with zero context truncation across
-all configurations). Combining \texttt{W4A16} (\texttt{Marlin}) with
-\texttt{DSpark} ($K{=}7$) raises generation speed from 74.9 to 177.0~tok/s
-($2.36\times$ over the BF16 baseline) while preserving summarization quality
-nearly intact: ROUGE-L shifts by only $-0.09$ points ($13.85 \to 13.76$) and the
-overall Gemini Judge score shifts by $-0.018$ points ($4.921 \to 4.903$, with
-faithfulness $4.803$, coverage $4.927$, and naturalness $4.980$). Under
-\texttt{W8A8} (\texttt{CUTLASS INT8}) + \texttt{DSpark}, speed reaches
-141.6~tok/s ($1.89\times$ over BF16 baseline) while matching the baseline
-Gemini Judge overall score identically at 4.921 (faithfulness 4.830, coverage
-4.943, naturalness 4.990) and achieving 21.55 / 9.07 / 14.10 on ROUGE-1/2/L.
+The approximation $\text{speedup} \approx \tau \times t_{\text{base}} / t_{\text{spec}}$ (where $t$ is single-step decode latency) links $\tau$ directly to the Nsight traces on \texttt{xlsum\_vi\_sweep64} ($B{=}1, T{=}0$):
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\small
+  \item \texttt{DSpark} ($K{=}7$): $1.90 \times 13.44 / 16.84 \approx 1.52\times$ (measured on \texttt{sweep64}: $1.45\times$).
+  \item \texttt{Qwen3-0.6B} ($K{=}5$): $2.98 \times 13.44 / 26.17 \approx 1.53\times$ (measured on \texttt{sweep64}: $1.50\times$).
+\end{itemize}
+Although \texttt{Qwen3-0.6B} achieves a 57\% higher $\tau$, its step time is 55\% longer due to 5 sequential draft steps, bringing its summarization speedup close to \texttt{DSpark}. This calculation is only an approximation because $\tau$ (\texttt{sweep64} benchmark) and $t$ (40 Nsight steps with \texttt{ignore\_eos=True}) come from separate runs.
 
-\begin{table}[t]
+\subsection{RQ3: Output Preservation and Vietnamese Quality}
+\label{subsec:rq3}
+
+No statistically significant quality degradation is observed on the evaluated test sets (McNemar $p \ge 0.11$; Wilcoxon $p \ge 0.27$), though \texttt{W4A16} warrants caution. Table~\ref{tab:rq3_quality} summarizes latency and quality on the full splits ($B{=}1, T{=}0$); quality columns are not bolded because the four configurations sit very close together.
+
+\paragraph{Token matching across drafters at \texttt{BF16}.}
+Within each quantization level, all drafters produce 100\% identical \texttt{output\_token\_ids} sequences (0 mismatches at token 0), so quality measurements taken with \texttt{DSpark} apply equally to the other drafters on the exact same configuration and split. Three-way Seq EM comparisons on \texttt{sweep64} (Tables~\ref{tab:lossless_exact_match} and~\ref{tab:seq_em_3way}, Appendix~\ref{app:stats}) fall in the same order of magnitude: summarization reaches 57.8\% (Base B1 vs.\ B8), 42.2\% (Base B1 vs.\ DSpark), and 50.0\% (Base B8 vs.\ DSpark); math reaches 17.2\%, 12.5\%, and 14.1\%, respectively. This pattern is consistent with floating-point rounding differences when computation shapes change, though it does not isolate a sole cause at the logit level.
+
+\begin{table*}[t]
 \centering
-\small
-\begin{tabular}{@{}lcccc@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.95}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.130\textwidth} p{0.850\textwidth}@{}}
 \toprule
-\textbf{Config ($B{=}1, T{=}0$)} & \textbf{tok/s} & \textbf{R-1 / R-2 / R-L} & \textbf{F / C / N} & \textbf{Judge} \\
-\midrule
-\texttt{BF16 Base} & 74.9 & 21.29 / 8.86 / 13.85 & 4.83 / 4.95 / 4.99 & 4.921 \\
-\texttt{BF16 + DSpark} & 110.7 & 21.25 / 8.80 / 13.86 & (ref.) & (ref.) \\
-\texttt{W8A8 + DSpark} & 141.6 & 21.55 / 9.07 / 14.10 & 4.83 / 4.94 / 4.99 & 4.921 \\
-\texttt{W4A16 + DSpark} & 177.0 & 21.04 / 8.64 / 13.76 & 4.80 / 4.93 / 4.98 & 4.903 \\
+\textbf{Sample / Config} & \textbf{Verbatim excerpt from \texttt{results/raw/*.jsonl.gz} ($B{=}1, T{=}0$), error note (Judge: faithfulness/coverage/fluency)} \\
+\midrule\addlinespace[1.5pt]
+\multicolumn{2}{@{}p{0.997\textwidth}@{}}{\textbf{(a) Math --- \texttt{mgsm\_0065} (\texttt{global\_mgsm\_vi\_sweep64}, gold: 300).} \emph{Short prompt summary:} Drove 100 miles since last fill-up, needs 4 gallons to refill, tank holds 12 gallons. How far on a full tank?} \\
+\addlinespace[2pt]
+\texttt{BF16 Base}\newline(300, ok) & ``[...] hiệu suất nhiên liệu của xe là 100 dặm / 4 gallon = 25 dặm/gallon. Bình xăng chứa được 12 gallon, nên với một bình xăng đầy, Sophia có thể lái được 25 dặm/gallon $\times$ 12 gallon = 300 dặm.'' \\
+\addlinespace[1.5pt]
+\texttt{W4A16 Base}\newline(300, ok) & ``[...] hiệu suất tiêu thụ nhiên liệu của xe là 100 dặm / 4 gallon = 25 dặm/gallon. Với bình xăng chứa được 12 gallon, cô ấy có thể lái được 25 dặm/gallon $\times$ 12 gallon = 300 dặm.'' \\
+\addlinespace[1.5pt]
+\texttt{W4A16+DS}\newline(150, err) & ``Điều này có nghĩa là sau khi đổ đầy bình xăng (12 gallon), cô ấy đã sử dụng \textbf{12 - 4 = 8 gallon} để đi 100 dặm. Từ đó, hiệu suất tiêu thụ xăng của xe là 100 dặm / 8 gallon = 12,5 dặm/gallon. Với bình xăng đầy 12 gallon, Sophia có thể lái được 12,5 $\times$ 12 = 150 dặm.'' \emph{(Error step: treats the 4 gallons needed to refill as fuel remaining.)} \\
+\midrule\addlinespace[1.5pt]
+\multicolumn{2}{@{}p{0.997\textwidth}@{}}{\textbf{(b) Math --- \texttt{mgsm\_0164} (\texttt{global\_mgsm\_vi\_sweep64}, gold: 50).} \emph{Ambiguous VI translation (EN uses 2 sentences; VI joins with ``và'' and no comma):} ``Con búp bê có giá bằng 3 nhân vật hành động và một chiếc ô tô màu đỏ có giá 4 đô la.'' (5 red cars, 3 action figures, 1 figure costs \$5).} \\
+\addlinespace[2pt]
+\texttt{BF16 Base}\newline(50, ok) & \emph{Inside \texttt{<think>}:} ``Since each action figure is \$5, then the doll is 3 * 5 = \$15. [...] red cars (\$20) + action figures (\$15) + doll (\$15) = 20 + 15 + 15 = \$50.'' \\
+\addlinespace[1.5pt]
+\texttt{W4A16 Base}\newline(54, err) & \emph{Inside \texttt{<think>}:} ``The stuffed animal's price is \textbf{3 action figures plus 1 red car}. [...] So total for the stuffed animal is \$15 + \$4 = \$19. [...] 20 + 15 + 19 = 54.'' \\
+\addlinespace[1.5pt]
+\texttt{W4A16+DS}\newline(54, err) & \emph{Inside \texttt{<think>}:} ``the stuffed animal's price is equal to \textbf{3 action figures plus one red car}. [...] So total for the stuffed animal is \$15 + \$4 = \$19. [...] 20+15+19=54.'' \emph{(Both \texttt{W4A16} runs take the alternative reading of the ambiguous VI sentence.)} \\
+\midrule\addlinespace[1.5pt]
+\multicolumn{2}{@{}p{0.997\textwidth}@{}}{\textbf{(c) Summarization --- \texttt{xlsum\_0001} (\texttt{xlsum\_vi\_300}).} \emph{Selection rule:} first \texttt{sample\_id} where \texttt{BF16 Base} differs from \texttt{W4A16+DS}.} \\
+\addlinespace[2pt]
+Source\newline(excerpt) & ``Tuy nhiên theo những gì mà Nguyễn Anh Phương chứng kiến qua quá trình xin visa cho người chị thì thực tế khiến anh thất vọng. [...] Tôi còn được biết một số nhân viên làm thủ tục nhập cảnh tại các cửa khẩu vào Mỹ rất kỳ thị chủng tộc da đen, gốc Ả Rập và Đông Á [...]'' \\
+\addlinespace[1.5pt]
+Reference\newline(33 syll.) & ``Trong mắt Nguyễn Anh Phương, lãnh sự quán của một nước như Hoa Kỳ phải có gì đó văn minh hơn những cơ quan mà anh cho là cửa quyền ở Việt Nam.'' \\
+\addlinespace[1.5pt]
+\texttt{BF16 Base}\newline(113 syll.; R-L 12.33;\newline Judge 5/5/5) & ``Nguyễn Anh Phương chia sẻ sự thất vọng khi chị gái của anh bị từ chối visa Mỹ dù có điều kiện tốt. Nhiều độc giả bày tỏ quan điểm rằng thủ tục xin visa Mỹ hiện nay rất phức tạp và có sự kỳ thị chủng tộc, đặc biệt với người da đen, gốc Ả Rập và Đông Á. Một số người cho rằng việc Mỹ tăng cường an ninh sau 9-11 khiến thủ tục nhập cảnh trở nên nghiêm ngặt hơn. Tuy nhiên, cũng có ý kiến cho rằng đây là hiện tượng cá biệt và không thể đánh giá toàn bộ tổ chức ngoại giao Mỹ dựa trên đó.'' \\
+\addlinespace[1.5pt]
+\texttt{W4A16+DS}\newline(140 syll.; R-L 11.56;\newline Judge 4/5/5) & ``Nguyễn Anh Phương chia sẻ sự thất vọng khi chị gái của anh bị từ chối visa Mỹ dù có giấy tờ hợp lệ, phản ánh tình trạng thủ tục nhập cảnh Mỹ ngày càng nghiêm ngặt và phức tạp. Nhiều người dân Mỹ và nhân viên nhập cảnh có thái độ kỳ thị đối với một số nhóm dân tộc, gây ra nhiều phiền toái cho người nước ngoài. Tuy nhiên, các cơ quan Mỹ hiện nay hợp tác chặt chẽ để đảm bảo an ninh, điều này khiến thủ tục trở nên chậm trễ và khó khăn hơn. Một số độc giả đồng tình với trải nghiệm này, cho rằng việc xin visa Mỹ hiện nay không còn dễ dàng như trước, đồng thời bày tỏ mong muốn được giải quyết nhanh chóng để người thân đoàn tụ.'' \\
 \bottomrule
 \end{tabular}
-\caption{Vietnamese summarization speed and quality on \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% truncation; \textbf{F/C/N}: Faithfulness/Coverage/Naturalness).}
-\label{tab:sum_quality_pareto}
-\end{table}
+\caption{Verbatim qualitative examples ($B{=}1,T{=}0$); R-L: syllable-level ROUGE-L; \texttt{[...]}: omitted text; bold: error step.}
+\label{tab:qual_examples}
+\end{table*}
 
-Figure~\ref{fig:step3_pareto} synthesizes the unified Vietnamese speed--quality Pareto frontier across both tasks ($B{=}1, T{=}0$), confirming that \textbf{\texttt{W8A8 + DSpark}} forms the balanced knee point (281.6~tok/s, 88.0\% Pass@1, 14.10 ROUGE-L, 4.921 Judge) while \textbf{\texttt{W4A16 + DSpark}} defines the maximum-speed frontier (372.6~tok/s math, 177.0~tok/s sum).
+\paragraph{Quantization effects and separating truncation.}
+On the 64 \texttt{sweep64} samples (Table~\ref{tab:a1_quant_split}), Pass@1 drops for both \texttt{W8A8} and \texttt{W4A16} appear even without a drafter (both at 82.81\% vs.\ 90.62\% for \texttt{BF16 Base}, a 7.8 percentage-point gap; \texttt{W4A16 Base} alone falls to 92.98\% on non-truncated items). Because $N{=}64$ has high variance (1.56 percentage points per item), the 2$\times$3 matrix is used only to separate the drafter factor from quantization, not to estimate drop magnitude. Moreover, on \texttt{mgsm\_0065}, \texttt{W4A16 Base} answers correctly while \texttt{W4A16 + DSpark} errs, and only 2 of the 6 non-truncated error IDs in the 250-item split (\texttt{mgsm\_0065}, \texttt{mgsm\_0164}) lie inside \texttt{sweep64}, so errors are not attributed solely to quantization.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.98\textwidth]{../../results/figures/step3_pareto_frontier.pdf}
-\caption{Speed--quality Pareto frontier on Vietnamese mathematical reasoning (\texttt{Global-MGSM}, using measured 87.2\% Pass@1 for \texttt{BF16 + DSpark}) and summarization (\texttt{XL-Sum} ROUGE-L and \texttt{gemini-3.5-flash-lite} Judge, $B{=}1, T{=}0$).}
-\label{fig:step3_pareto}
-\end{figure*}
+Across all 250 math problems, no configuration differs significantly from \texttt{BF16 Base} ($p \ge 0.115$): \texttt{BF16 + DSpark} drops 1.6 percentage points (88.80\% $\to$ 87.20\%, $p{=}0.3877$), \texttt{W8A8 + DSpark} drops 0.8 percentage points (88.80\% $\to$ 88.00\%, $p{=}0.7905$), and \texttt{W4A16 + DSpark} shows a net drop of 8 items (88.80\% $\to$ 85.60\%, $p{=}0.1153$). On non-truncated intersections, \texttt{BF16 + DSpark} matches \texttt{BF16 Base} on all 221 items (213/221, 0 discordant), and \texttt{W8A8 + DSpark} matches on all 222 items (214/222, 0 discordant). Only \texttt{W4A16 + DSpark} introduces 6 new wrong answers within the 222-item non-truncated intersection (214 vs.\ 208), while remaining differences stem from hitting the 2,048-token limit (full $b, c$ counts and the \texttt{BF16+DS} vs.\ \texttt{W8A8+DS} comparison appear in Table~\ref{tab:stat_tests}, Appendix~\ref{app:stats}).
+
+On the 64 paired EN--VI math problems, most of the Pass@1 gap comes from hitting the 2,048-token limit. Excluding truncated items, accuracy reaches 61/61 (100.00\%) on English versus 58/59 (98.31\%, \texttt{BF16 Base}) and 55/56 (98.21\%, \texttt{BF16 + DSpark}) on Vietnamese.
+
+\paragraph{Summarization quality.}
+Syllable-level ROUGE-L and blind Judge scores (Table~\ref{tab:rq3_quality}, 1,200 ratings across 300 articles) remain tightly clustered (Wilcoxon $p \in [0.2721; 0.9413]$; on \texttt{sweep64}, ROUGE-L between \texttt{Base} and \texttt{DSpark} differs by only 0.02--0.10 points, Table~\ref{tab:a1_quant_split}). Because Judge scores cluster near the 5.0 ceiling (fluency at 4.98--4.99), this metric has low sensitivity to small differences across quantization levels.
+
+\paragraph{Qualitative examples.}
+Table~\ref{tab:qual_examples} quotes verbatim two math items from \texttt{sweep64} (\texttt{mgsm\_0065}, \texttt{mgsm\_0164}) and the first summarization item by \texttt{sample\_id} where \texttt{BF16 Base} and \texttt{W4A16 + DSpark} diverge (\texttt{xlsum\_0001}), illustrating branching reasoning errors on math and a 3.4--4.2$\times$ length gap between generated summaries and references. In \texttt{mgsm\_0065}, \texttt{W4A16 + DSpark} mistakes the 4 gallons needed to refill for 4 gallons left in the tank, whereas \texttt{W4A16 Base} still reaches 300. In \texttt{mgsm\_0164}, the Vietnamese prompt is ambiguous because two English sentences were joined with ``và'' and no comma; \texttt{BF16 Base} parses the intended reading (50) while both \texttt{W4A16} runs take the alternative reading (54), so the error is not attributed solely to quantization or translation. In \texttt{xlsum\_0001}, both summaries run 3.4--4.2$\times$ longer than the one-sentence reference (33 syllables), yielding ROUGE-L of only 11.56--12.33 despite Judge scores of 4--5/5; \texttt{W4A16 + DSpark} broadens ``một số nhân viên'' to ``Nhiều người dân Mỹ và nhân viên nhập cảnh'' (wider than the source article) and receives a faithfulness score of 4/5 versus 5/5 for \texttt{BF16 Base}.

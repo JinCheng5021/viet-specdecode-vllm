@@ -128,15 +128,42 @@ def build_en_vi_control_dataframe(
     return df
 
 
+def _annotate_bars_sized(ax: plt.Axes, bars: Any, fmt: str, fontsize: float = 11.0, offset_pts: float = 3.0) -> None:
+    for bar in bars:
+        height = bar.get_height()
+        if np.isnan(height) or height <= 0:
+            continue
+        ax.annotate(
+            fmt.format(height),
+            xy=(bar.get_x() + bar.get_width() / 2.0, height),
+            xytext=(0, offset_pts),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=fontsize,
+        )
+
+
 def plot_en_vi_control(df: pd.DataFrame, out_dir: Path) -> list[Path]:
     """Plot 3-panel paired comparison: Speedup, Mean Acceptance Length (tau), and Pass@1."""
     configure_acl_style()
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.4))
+    compact_labels = {
+        "base": "Base\n(8B)",
+        "small06b": "Small\n(0.6B)",
+        "eagle3": "EAGLE\n-3",
+        "dspark": "DSpark",
+    }
+    fig, axes = plt.subplots(
+        1,
+        3,
+        figsize=(9.6, 3.45),
+        gridspec_kw={"width_ratios": [4.3, 2.9, 4.1], "wspace": 0.27},
+    )
 
     # Panel 1: Speedup (all 4 configs)
     ax1 = axes[0]
     x4 = np.arange(len(df))
-    w = 0.36
+    w = 0.39
     colors4 = [DRAFTER_COLORS[d] for d in df["drafter"]]
     b_vi = ax1.bar(
         x4 - w / 2,
@@ -158,14 +185,19 @@ def plot_en_vi_control(df: pd.DataFrame, out_dir: Path) -> list[Path]:
         linewidth=0.6,
         label="English (MGSM-EN-64)",
     )
-    _annotate_bars(ax1, b_vi, "{:.2f}×")
-    _annotate_bars(ax1, b_en, "{:.2f}×")
+    for bar_vi, bar_en in zip(b_vi, b_en, strict=True):
+        hv, he = bar_vi.get_height(), bar_en.get_height()
+        stagger = abs(hv - he) < 0.22
+        ax1.annotate(f"{hv:.2f}", xy=(bar_vi.get_x() + bar_vi.get_width() / 2, hv), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=10.5)
+        ax1.annotate(f"{he:.2f}", xy=(bar_en.get_x() + bar_en.get_width() / 2, he), xytext=(0, 14 if stagger else 3), textcoords="offset points", ha="center", va="bottom", fontsize=10.5)
     ax1.axhline(1.0, color="#666666", linestyle=":", linewidth=1.1)
-    ax1.set_title("Paired Speedup vs. BF16 Base (B=1)")
-    ax1.set_ylabel("Actual Speedup (×) ↑")
+    ax1.set_title("Speedup vs. BF16 Base (B=1)", fontsize=11.8)
+    ax1.set_ylabel("Speedup (×) ↑", fontsize=11.5)
+    ax1.set_xlim(-0.55, len(df) - 0.45)
     ax1.set_xticks(x4)
-    ax1.set_xticklabels([DRAFTER_LABELS[d] for d in df["drafter"]], fontsize=8.0)
-    ax1.margins(y=0.20)
+    ax1.set_xticklabels([compact_labels[d] for d in df["drafter"]], fontsize=11.0)
+    ax1.tick_params(axis="y", labelsize=11.0)
+    ax1.margins(y=0.25)
 
     # Panel 2: Mean Acceptance Length tau (3 drafters)
     ax2 = axes[1]
@@ -174,29 +206,36 @@ def plot_en_vi_control(df: pd.DataFrame, out_dir: Path) -> list[Path]:
     colors3 = [DRAFTER_COLORS[d] for d in spec["drafter"]]
     t_vi = ax2.bar(x3 - w / 2, spec["vi64_tau"], w, color=colors3, edgecolor="#222222", linewidth=0.6)
     t_en = ax2.bar(x3 + w / 2, spec["en64_tau"], w, color=colors3, alpha=0.50, hatch="//", edgecolor="#222222", linewidth=0.6)
-    _annotate_bars(ax2, t_vi, "{:.2f}")
-    _annotate_bars(ax2, t_en, "{:.2f}")
-    ax2.set_title("Mean Acceptance Length (τ)")
-    ax2.set_ylabel("Mean Acceptance Length τ ↑")
+    for bar_vi, bar_en in zip(t_vi, t_en, strict=True):
+        hv, he = bar_vi.get_height(), bar_en.get_height()
+        stagger = abs(hv - he) < 0.25
+        ax2.annotate(f"{hv:.2f}", xy=(bar_vi.get_x() + bar_vi.get_width() / 2, hv), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=10.5)
+        ax2.annotate(f"{he:.2f}", xy=(bar_en.get_x() + bar_en.get_width() / 2, he), xytext=(0, 14 if stagger else 3), textcoords="offset points", ha="center", va="bottom", fontsize=10.5)
+    ax2.set_title("Acceptance Length (τ)", fontsize=11.8)
+    ax2.set_ylabel("Mean τ ↑", fontsize=11.5)
+    ax2.set_xlim(-0.55, len(spec) - 0.45)
     ax2.set_xticks(x3)
-    ax2.set_xticklabels([DRAFTER_LABELS[d] for d in spec["drafter"]], fontsize=8.0)
-    ax2.margins(y=0.20)
+    ax2.set_xticklabels([compact_labels[d] for d in spec["drafter"]], fontsize=11.0)
+    ax2.tick_params(axis="y", labelsize=11.0)
+    ax2.margins(y=0.25)
 
     # Panel 3: Pass@1 Accuracy (%) (all 4 configs)
     ax3 = axes[2]
     p_vi = ax3.bar(x4 - w / 2, df["vi64_pass_at_1_pct"], w, color=colors4, edgecolor="#222222", linewidth=0.6)
     p_en = ax3.bar(x4 + w / 2, df["en64_pass_at_1_pct"], w, color=colors4, alpha=0.50, hatch="//", edgecolor="#222222", linewidth=0.6)
-    _annotate_bars(ax3, p_vi, "{:.1f}")
-    _annotate_bars(ax3, p_en, "{:.1f}")
-    ax3.set_ylim(75, 102)
-    ax3.set_title("Paired Reasoning Accuracy (Pass@1)")
-    ax3.set_ylabel("Pass@1 Accuracy (%) ↑")
+    _annotate_bars_sized(ax3, p_vi, "{:.1f}", fontsize=10.5)
+    _annotate_bars_sized(ax3, p_en, "{:.1f}", fontsize=10.5)
+    ax3.set_ylim(75, 103)
+    ax3.set_title("Reasoning Accuracy (Pass@1)", fontsize=11.8)
+    ax3.set_ylabel("Pass@1 (%) ↑", fontsize=11.5)
+    ax3.set_xlim(-0.55, len(df) - 0.45)
     ax3.set_xticks(x4)
-    ax3.set_xticklabels([DRAFTER_LABELS[d] for d in df["drafter"]], fontsize=8.0)
+    ax3.set_xticklabels([compact_labels[d] for d in df["drafter"]], fontsize=11.0)
+    ax3.tick_params(axis="y", labelsize=11.0)
 
     handles, labels = ax1.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.04))
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False, fontsize=11.5, bbox_to_anchor=(0.5, 1.05))
+    fig.subplots_adjust(left=0.065, right=0.99, top=0.81, bottom=0.17)
     return _save_figure(fig, out_dir, "step2_mgsm_en_vs_vi")
 
 

@@ -1,326 +1,231 @@
 \section{Kết quả thực nghiệm}
 \label{sec:experiments}
 
-% Sơn, Thành, Tín, Hoàng dịch phần kết quả tương ứng từ paper/acl_en/sections/04_experiments.tex:
-% - Bước 1: Kết quả tốc độ của 4 thế hệ Drafter (Sơn)
-% - Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU (Thành & Sơn)
-% - Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng (Tín & Hoàng)
+\subsection{RQ1: Hiệu quả các drafter trên tiếng Việt}
+\label{subsec:rq1}
 
-\subsection{Bước 1: So sánh bốn thế hệ drafter trên tiếng Việt}
-\label{subsec:step1_results}
-
-\paragraph{Độ trễ, thông lượng và tương phản giữa hai tác vụ.}
-Hình~\ref{fig:step1_tpot_speedup} và Hình~\ref{fig:step1_tau_alpha} so sánh bốn thế hệ drafter với mốc nền \texttt{BF16} trên tóm tắt (\texttt{xlsum\_vi\_300}) và giải toán (\texttt{global\_mgsm\_vi\_250}) tại $B{=}1$ (full), $B{=}8$ (\texttt{sweep64}) và lấy mẫu ngẫu nhiên ($B{=}1, T{=}0,6, p{=}0,95, k{=}0$). Kết quả bộc lộ sự bất đối xứng rõ rệt giữa hai tác vụ tiếng Việt: trên giải toán nhiều bước ($B{=}1, T{=}0$), nhóm drafter sinh song song theo khối áp đảo hoàn toàn, trong đó \textbf{\texttt{DSpark}} ($K{=}7$) giảm TPOT từ 13,30~ms xuống \textbf{4,47~ms} (tăng tốc \textbf{2,98$\times$}, 227,0~tok/s, $\tau{=}3,80$) và \texttt{DFlash} ($K{=}7$) đạt 4,89~ms (2,72$\times$, $\tau{=}3,37$), bỏ xa mô hình tự hồi quy \texttt{Qwen3-0.6B} ($K{=}5$, 6,16~ms, 2,16$\times$, $\tau{=}4,13$) và \texttt{EAGLE-3} ($K{=}5$, 6,39~ms, 2,08$\times$, $\tau{=}3,15$). Dù \texttt{Qwen3-0.6B} có $\tau$ cao nhất ở cả hai tác vụ, năm bước dự đoán tuần tự đẩy chi phí mỗi bước lên 25,6~ms (so với 16,8~ms của \texttt{DSpark}), làm mòn tốc độ thực tế. Trên tóm tắt tin tức ($B{=}1, T{=}0$), độ dự đoán thấp hơn kéo $\tau$ của nhóm drafter biểu diễn ẩn về $[1,82; 1,94]$, khiến \texttt{Qwen3-0.6B} (1,49$\times$, 8,99~ms, $\tau{=}2,96$) và \texttt{DSpark} (1,48$\times$, 9,03~ms, $\tau{=}1,94$) đồng dẫn đầu, vượt \texttt{DFlash} (1,44$\times$) và \texttt{EAGLE-3} (1,23$\times$).
-
-Khi tăng đồng thời lên $B{=}8$, ưu thế của \texttt{DSpark} càng nới rộng với \textbf{2,58$\times$} trên toán (1.444,3 so với 566,6~tok/s) và \textbf{1,21$\times$} trên tóm tắt (540,5 so với 458,9~tok/s), vượt \texttt{Qwen3-0.6B} (1,70$\times$ / 1,17$\times$), \texttt{DFlash} (2,35$\times$ / 1,19$\times$) và \texttt{EAGLE-3} (1,94$\times$ / 1,08$\times$). Ở chế độ lấy mẫu ($T{=}0,6$), $\tau$ chỉ giảm rất nhẹ ($\Delta\tau \in [-0,13; -0,01]$), giữ nguyên $96$--$100\%$ mức tăng tốc của giải mã tham lam (\texttt{DSpark}: 2,88$\times$ toán, 1,46$\times$ tóm tắt). Từ Bước~1, nhóm chốt cặp \textbf{\texttt{DSpark}} và \textbf{\texttt{Qwen3-0.6B}} đưa vào tối ưu hệ thống Bước~2.
+Thứ hạng các checkpoint drafter phụ thuộc vào tác vụ, và lợi ích tăng tốc trên tóm tắt thấp hơn nhiều so với giải toán. Bảng~\ref{tab:rq1_main} trình bày kết quả chính trên cấu hình \texttt{BF16} ($B{=}1, T{=}0$), thể hiện khoảng cách giữa nhóm sinh theo khối và nhóm tuần tự trên giải toán trong khi các cấu hình trên tóm tắt xấp xỉ nhau. Trên giải toán, hai drafter sinh theo khối (\texttt{DSpark} và \texttt{DFlash}) có TPOT thấp hơn hai drafter tuần tự (\texttt{Qwen3-0.6B} và \texttt{EAGLE-3}). Trên tóm tắt, \texttt{Qwen3-0.6B} và \texttt{DSpark} cho tốc độ gần như tương đương nhau (chênh dưới 0.5\%), trong khi \texttt{EAGLE-3} chậm nhất.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{../../results/figures/step1_tpot_speedup_b1_b8.pdf}
-\caption{Kết quả Bước~1 trên \texttt{BF16} so sánh TPOT (ms/token) và hệ số tăng tốc thực tế giữa baseline và bốn thế hệ drafter trên tóm tắt (\texttt{XL-Sum}) và giải toán (\texttt{Global-MGSM}) ở $B{=}1$ và $B{=}8$ ($T{=}0$).}
-\label{fig:step1_tpot_speedup}
+\includegraphics[width=1.00\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
+\vspace{2pt}
+\begin{minipage}{0.99\textwidth}
+\scriptsize
+\hrule height 0.4pt \vspace{2pt}
+\noindent\textbf{Ví dụ tách token \texttt{Qwen/Qwen3-8B} (\texttt{mgsm\_0191}; dấu `\textperiodcentered{}' là khoảng trắng đầu token, dấu `\texttt{|}' phân cách token, khớp \texttt{question\_token\_len}):}\\
+\textbf{EN (27 tok):} \texttt{John|\allowbreak\textperiodcentered{}collects|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}for|\allowbreak\textperiodcentered{}|\allowbreak 3|\allowbreak\textperiodcentered{}hours|\allowbreak.|\allowbreak\textperiodcentered{}He|\allowbreak\textperiodcentered{}can|\allowbreak\textperiodcentered{}collect|\allowbreak\textperiodcentered{}|\allowbreak 2|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}a|\allowbreak\textperiodcentered{}minute|\allowbreak.|\allowbreak\textperiodcentered{}How|\allowbreak\textperiodcentered{}many|\allowbreak\textperiodcentered{}pe|\allowbreak aches|\allowbreak\textperiodcentered{}does|\allowbreak\textperiodcentered{}he|\allowbreak\textperiodcentered{}collect|\allowbreak?}\\
+\textbf{VI (36 tok, +33.3\%):} \texttt{John|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}đào|\allowbreak\textperiodcentered{}trong|\allowbreak\textperiodcentered{}|\allowbreak 3|\allowbreak\textperiodcentered{}giờ|\allowbreak.|\allowbreak\textperiodcentered{}An|\allowbreak h|\allowbreak\textperiodcentered{}ấy|\allowbreak\textperiodcentered{}có|\allowbreak\textperiodcentered{}thể|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}được|\allowbreak\textperiodcentered{}|\allowbreak 2|\allowbreak\textperiodcentered{}quả|\allowbreak\textperiodcentered{}đào|\allowbreak\textperiodcentered{}mỗi|\allowbreak\textperiodcentered{}phút|\allowbreak.|\allowbreak\textperiodcentered{}An|\allowbreak h|\allowbreak\textperiodcentered{}ấy|\allowbreak\textperiodcentered{}há|\allowbreak i|\allowbreak\textperiodcentered{}được|\allowbreak\textperiodcentered{}b|\allowbreak ao|\allowbreak\textperiodcentered{}nhiêu|\allowbreak\textperiodcentered{}quả|\allowbreak\textperiodcentered{}đào|\allowbreak?}
+\vspace{2pt}\hrule height 0.4pt
+\end{minipage}
+\caption{Đối chứng chéo ngôn ngữ trên đúng 64 cặp toán \texttt{Global-MGSM} (\texttt{MGSM-VI-64} so với \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$). Khung trái: speedup theo TPOT; khung giữa: $\tau$; khung phải: Pass@1 (khi bỏ câu cắt cụt: EN 61/61, VI Base 58/59, VI DSpark 55/56). Bên dưới là kết quả tách token CPU của cặp \texttt{mgsm\_0191}: đa số âm tiết tiếng Việt chỉ chiếm 1 token nhưng viết rời bằng khoảng trắng nên tổng token tăng từ 27 lên 36.}
+\label{fig:step2_en_vi}
 \end{figure*}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
-\caption{Độ dài chấp nhận trung bình ($\tau$) và tỷ lệ chấp nhận ($\alpha$) của bốn drafter giữa giải mã tham lam ($T{=}0,0$) và lấy mẫu ngẫu nhiên ($T{=}0,6, p{=}0,95, k{=}0$) ở $B{=}1$.}
-\label{fig:step1_tau_alpha}
-\end{figure*}
+Độ dài chấp nhận $\tau$ cao nhất không đồng nghĩa tốc độ nhanh nhất: dù \texttt{Qwen3-0.6B} dẫn đầu về $\tau$ trên cả hai tác vụ, năm bước đoán tuần tự khiến pha draft tốn 12.46~ms so với 3.31~ms của \texttt{DSpark} (đo bằng Nsight Systems, Mục~\ref{subsec:rq2}). Ở $B{=}8$, \texttt{DSpark} vẫn giữ 2.58$\times$ trên toán và 1.21$\times$ trên tóm tắt (theo TPOT). Khi chuyển sang lấy mẫu ngẫu nhiên ($T{=}0.6, p{=}0.95, k{=}0$ trên \texttt{sweep64}, Hình~\ref{fig:step1_tau_alpha} ở Phụ lục~\ref{app:vn_pilot}), cả bốn drafter giữ được 97--100\% mức speedup tham lam. Dựa trên kết quả này, \texttt{DSpark} (nhóm theo khối) và \texttt{Qwen3-0.6B} (nhóm tự hồi quy) được đưa sang khảo sát RQ2.
 
-\paragraph{Độ phân mảnh của tokenizer tiếng Việt.}
-Chúng tôi dùng tokenizer \texttt{Qwen/Qwen3-8B} trên toàn văn bài báo của 300
-mẫu \texttt{XL-Sum} \citep{hasan2021xlsum} và toàn văn câu hỏi của 250 mẫu
-\texttt{Global-MGSM} \citep{shi2022mgsm} (Bảng~\ref{tab:vn_fertility}). Dựa vào
-vị trí ký tự, chúng tôi đếm số token giao với từng đơn vị từ vựng và tách riêng
-âm tiết lời văn với các cụm số hoặc biểu thức toán học. Trên \texttt{XL-Sum},
-mỗi âm tiết lời văn cần trung bình 1,15 token (13,34\% tách đa subword) trong
-khi mỗi cụm số/biểu thức cần tới 3,17 token (82,30\%). Trên
-\texttt{Global-MGSM}, hai mức fertility này lần lượt là 1,18 (16,01\%) và 2,02
-(60,47\%).
+\paragraph{Đặc trưng ngôn ngữ tiếng Việt và tương quan khám phá.}
+Bảng~\ref{tab:vn_fertility} và Bảng~\ref{tab:vn_tau_corr} đối chiếu mức độ tách token của \texttt{Qwen/Qwen3-8B} và mối liên hệ giữa các đặc trưng mẫu với $\tau$ (\texttt{BF16}, $B{=}1, T{=}0$, tập \texttt{full}). Chỉ số \emph{fertility} là số subword token trung bình cho mỗi từ hoặc âm tiết (càng gần 1 càng ít bị tách mảnh). Trên tiếng Việt, lời văn có fertility thấp (1.15--1.18), nhưng do tiếng Việt viết rời từng âm tiết đơn nên tổng số token đầu vào vẫn tăng so với tiếng Anh; riêng cụm số/biểu thức bị tách thành nhiều mảnh (2.02--3.17; tỷ lệ đa subword 60.47--82.30\%). Hệ số Spearman $\rho$ đo mức độ tương quan đơn điệu (từ $-1$ đến $+1$) giữa đặc trưng và $\tau$. Trong Bảng~\ref{tab:vn_tau_corr}, điểm đáng chú ý là ở tóm tắt, $\tau$ tương quan thuận rõ với mật độ trích xuất hậu kiểm ($\rho{=}0.611\text{--}0.749$) và trùng bigram ($\rho{=}0.615\text{--}0.732$): khi bản tóm tắt tái sử dụng trực tiếp các cụm từ liên tiếp có sẵn trong bài nguồn, cả drafter và mô hình đích dễ dự đoán đồng thuận các token kế tiếp nên chuỗi chấp nhận dài hơn. Ở toán, $\tau$ tương quan thuận với độ dài lời giải ở ba drafter dùng biểu diễn ẩn ($\rho{=}0.467\text{--}0.512$, so với 0.072 ở \texttt{Qwen3-0.6B}), còn tỷ lệ tách đa subword không tương quan âm với $\tau$ ($|\rho| \le 0.032$ ở toán; $\rho{=}0.189\text{--}0.238$ ở tóm tắt). Đây là tương quan khám phá trên đặc trưng hậu kiểm, không phải quan hệ nhân quả và chưa đủ để bác bỏ vai trò của tokenizer.
 
 \begin{table}[t]
 \centering
-\small
+\scriptsize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{1.8pt}
 \begin{tabular}{@{}llrrr@{}}
 \toprule
-\textbf{Bộ dữ liệu} & \textbf{Nhóm đơn vị} & \textbf{Số đơn vị} & \textbf{Fertility} & \textbf{Đa subword (\%)} \\
+\textbf{Tập ($N$)} & \textbf{Nhóm đơn vị} & \textbf{Số đ.vị} & \textbf{Fert.} & \textbf{Đa sub.} \\
 \midrule
-\texttt{XL-Sum} & Âm tiết lời văn & 160.259 & 1,15 & 13,34 \\
-\texttt{XL-Sum} & Số / Biểu thức & 2.520 & 3,17 & 82,30 \\
-\texttt{XL-Sum} & Toàn bộ & 162.779 & 1,18 & 14,41 \\
+\texttt{XL-Sum} (300) & Lời văn & 160,259 & 1.15 & 13.34\% \\
+\texttt{XL-Sum} (300) & Số/Biểu thức & 2,520 & 3.17 & 82.30\% \\
+\texttt{XL-Sum} (300) & Toàn bộ & 162,779 & 1.18 & 14.41\% \\
 \midrule
-\texttt{Global-MGSM} & Âm tiết lời văn & 13.667 & 1,18 & 16,01 \\
-\texttt{Global-MGSM} & Số / Biểu thức & 812 & 2,02 & 60,47 \\
-\texttt{Global-MGSM} & Toàn bộ & 14.479 & 1,22 & 18,50 \\
+\texttt{G-MGSM} (250) & Lời văn & 13,667 & 1.18 & 16.01\% \\
+\texttt{G-MGSM} (250) & Số/Biểu thức & 812 & 2.02 & 60.47\% \\
+\texttt{G-MGSM} (250) & Toàn bộ & 14,479 & 1.22 & 18.50\% \\
 \bottomrule
 \end{tabular}
-\caption{Chỉ số fertility và tỷ lệ tách đa subword của tokenizer Qwen3-8B trên hai tập chuẩn tiếng Việt.}
+\caption{Chỉ số fertility và tỷ lệ tách đa subword của tokenizer \texttt{Qwen/Qwen3-8B} trên tập đầy đủ tiếng Việt (bỏ dấu câu).}
 \label{tab:vn_fertility}
 \end{table}
 
-\paragraph{Phân tích độ dài chấp nhận.}
-Với mỗi drafter, chúng tôi phân tích độ dài chấp nhận trung bình $\tau$ theo từng
-yêu cầu trong lượt chạy toàn tập ở kích thước lô 1 và nhiệt độ 0 ($n=300$ trên
-\texttt{XL-Sum}; $n=250$ trên \texttt{Global-MGSM}; Bảng~\ref{tab:vn_tau_corr}).
-Trên tác vụ tóm tắt tiếng Việt, $\tau$ tương quan thuận mạnh với mức độ kế thừa
-từ bài gốc: hệ số Spearman $\rho$ của mật độ trích xuất nguyên văn đạt 0,749
-(\texttt{EAGLE-3}), 0,688 (\texttt{DFlash}), 0,672 (\texttt{DSpark}) và 0,611
-(\texttt{Qwen3-0.6B}), còn mức trùng bigram đạt lần lượt 0,732, 0,668, 0,681
-và 0,615 (tất cả $p < 10^{-4}$). Từ tứ phân vị thấp nhất lên cao nhất của mật
-độ trích xuất, $\tau$ trung bình tăng từ 1,67 lên 2,16 trên \texttt{EAGLE-3}
-và từ 1,73 lên 2,17 trên \texttt{DSpark}. Tỷ lệ phân mảnh subword trong lời văn
-đầu ra tương quan thuận nhẹ với $\tau$ ($\rho \in [0,189; 0,238]$,
-$p \le 0,0011$) do phần đuôi của âm tiết đa subword dễ đoán khi phần đầu đã
-chốt, trong khi bài báo nguồn dài hơn làm $\tau$ giảm nhẹ
-($\rho \in [-0,230; -0,178]$). Trên \texttt{Global-MGSM}, $\tau$ tăng rõ theo
-độ dài lời giải ở ba drafter dùng biểu diễn ẩn hoặc khối ($\rho = 0,512$ với
-\texttt{DFlash}, $0,479$ với \texttt{DSpark}, $0,467$ với \texttt{EAGLE-3};
-$p < 10^{-4}$) nhờ các cụm dẫn giải lặp lại theo mẫu, trong khi
-\texttt{Qwen3-0.6B} gần như đi ngang ($\rho = 0,072$, $p = 0,260$); tỷ lệ cụm
-số và biểu thức chỉ tác động yếu ($\rho = 0,198$ trên \texttt{Qwen3-0.6B} và
-$|\rho| \le 0,073$ ở ba drafter còn lại).
-
 \begin{table}[t]
 \centering
-\small
+\scriptsize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{1.6pt}
 \begin{tabular}{@{}llrrrr@{}}
 \toprule
-\textbf{Tác vụ} & \textbf{Đặc trưng ($\rho$)} & \textbf{0.6B} & \textbf{E3} & \textbf{DF} & \textbf{DS} \\
+\textbf{Tác vụ ($N$)} & \textbf{Đặc trưng ($\rho$)} & \textbf{0.6B} & \textbf{E3} & \textbf{DF} & \textbf{DS} \\
 \midrule
-Tóm tắt & Mật độ trích xuất & 0,611 & 0,749 & 0,688 & 0,672 \\
-Tóm tắt & Trùng lặp bigram & 0,615 & 0,732 & 0,668 & 0,681 \\
-Tóm tắt & Độ dài bài nguồn & $-0,178$ & $-0,230$ & $-0,201$ & $-0,189$ \\
-Tóm tắt & Tỷ lệ tách subword & 0,189 & 0,196 & 0,208 & 0,238 \\
+Tóm tắt (300) & Mật độ trích xuất & 0.611 & 0.749 & 0.688 & 0.672 \\
+Tóm tắt (300) & Trùng bigram & 0.615 & 0.732 & 0.668 & 0.681 \\
+Tóm tắt (300) & Độ dài bài nguồn & $-0.178$ & $-0.230$ & $-0.201$ & $-0.189$ \\
+Tóm tắt (300) & Tách đa subword & 0.189 & 0.196 & 0.208 & 0.238 \\
 \midrule
-Toán & Độ dài lời giải & 0,072 & 0,467 & 0,512 & 0,479 \\
-Toán & Tỷ lệ số / ký hiệu & 0,198 & $-0,064$ & $-0,012$ & $-0,073$ \\
-Toán & Tỷ lệ tách subword & 0,032 & $-0,009$ & $-0,002$ & 0,013 \\
+Toán (250) & Độ dài lời giải & 0.072 & 0.467 & 0.512 & 0.479 \\
+Toán (250) & Tỷ lệ số/ký hiệu & 0.198 & $-0.064$ & $-0.012$ & $-0.073$ \\
+Toán (250) & Tách đa subword & 0.032 & $-0.009$ & $-0.002$ & 0.013 \\
 \bottomrule
 \end{tabular}
-\caption{Tương quan hạng Spearman ($\rho$) giữa các đặc trưng tiếng Việt và $\tau$ cấp request ở $B{=}1, T{=}0$ (\textbf{0.6B}: \texttt{Qwen3-0.6B}, \textbf{E3}: \texttt{EAGLE-3}, \textbf{DF}: \texttt{DFlash}, \textbf{DS}: \texttt{DSpark}).}
+\caption{Tương quan Spearman ($\rho$) khám phá với $\tau$ (\texttt{BF16}, $B{=}1, T{=}0$, tập \texttt{full}). \textbf{0.6B}: \texttt{Qwen3-0.6B}, \textbf{E3}: \texttt{EAGLE-3}, \textbf{DF}: \texttt{DFlash}, \textbf{DS}: \texttt{DSpark}.}
 \label{tab:vn_tau_corr}
 \end{table}
 
-\subsection{Bước 2: Tối ưu hệ thống và Phân tích nút cổ chai GPU}
-\label{subsec:step2_results}
-
-\paragraph{Trục 1: Mở rộng Batch Size, Độ sâu $K$ và Adaptive Verification.}
-Hình~\ref{fig:step2_bk_crossover} và Hình~\ref{fig:step2_adaptive} tổng hợp kết quả Trục~1 trên \texttt{BF16} với $B \in \{1, 2, 4, 8, 16, 32\}$ (đã lọc \texttt{in\_sweep64} cho $B{=}1$). Khi tải kiểm chứng $B(K{+}1)$ tăng, pha verify dịch chuyển từ nghẽn băng thông sang bão hòa tính toán làm mòn dần tốc độ: trên tóm tắt ($\tau$ thấp), \texttt{DSpark} ($K{=}7$) giảm từ 1,45$\times$ ($B{=}1$) xuống 1,21$\times$ ($B{=}8$), 1,03$\times$ ($B{=}16$) và tụt dưới ngưỡng hòa vốn còn 0,85$\times$ ở $B{=}32$ ($B(K{+}1){=}256$); ngược lại trên toán ($\tau$ cao), \texttt{DSpark} vẫn giữ 1,54$\times$ (2.773,9~tok/s) ở $B{=}32$. Giảm độ sâu về $K{=}3$ tại $B{=}32$ giúp giảm tải kiểm chứng (\texttt{DSpark}: $0,85\times \to 0,97\times$ tóm tắt, $1,54\times \to 1,60\times$ toán; \texttt{Qwen3-0.6B}: $0,79\times \to 0,97\times$ tóm tắt, $1,10\times \to 1,26\times$ toán). Trên cặp đối chiếu cùng \texttt{TRITON\_ATTN}, \texttt{DSpark} Adaptive Verification (\texttt{adapt}) hơi chậm hơn Fixed-$K{=}7$ (\texttt{k7triton}) ở $B \le 8$ nhưng vượt trội ở lô lớn, kéo ngược tăng tốc tại $B{=}32$ trên cả tóm tắt (\textbf{1,03$\times$} so với 0,90$\times$; 1.051,7 so với 915,7~tok/s) lẫn toán (\textbf{1,74$\times$} so với 1,63$\times$; 3.132,4 so với 2.934,0~tok/s).
-
-\begin{figure*}[t]
+\begin{table*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_bk_crossover.pdf}
-\caption{Bước~2 Trục~1: Khảo sát độ sâu $K \in \{3, 5, 7\}$ và hệ số tăng tốc theo tải kiểm chứng $B \times (K{+}1)$ trên \texttt{BF16} \texttt{Qwen3-8B}, làm rõ điểm gãy dưới $1,0\times$ trên tác vụ tóm tắt.}
-\label{fig:step2_bk_crossover}
-\end{figure*}
+\scriptsize
+\renewcommand{\arraystretch}{0.88}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lc ccc ccc@{}}
+\toprule
+\textbf{Tác vụ} & \textbf{$B$} & \textbf{\texttt{BF16} Base / DS} & \textbf{\texttt{W8A8} Base / DS} & \textbf{\texttt{W4A16} Base / DS} & \textbf{Spd \texttt{BF16}} & \textbf{Spd \texttt{W8A8}} & \textbf{Spd \texttt{W4A16}} \\
+\midrule
+Tóm tắt & 1 & 13.35 / 9.18 & 9.38 / 7.13 & 6.18 / \textbf{5.73} & 1.45$\times$ & 1.31$\times$ & 1.08$\times$ \\
+Tóm tắt & 8 & 16.81 / 13.91 & 12.37 / 11.10 & \textbf{11.00} / 13.69 & 1.21$\times$ & 1.11$\times$ & 0.80$\times$ \\
+Tóm tắt & 32 & 30.09 / 35.42 & \textbf{22.39} / 27.15 & 27.51 / 41.05 & 0.85$\times$ & 0.82$\times$ & 0.67$\times$ \\
+\midrule
+Toán & 1 & 13.31 / 4.53 & 9.39 / 3.58 & 6.25 / \textbf{2.77} & 2.94$\times$ & 2.62$\times$ & 2.26$\times$ \\
+Toán & 8 & 14.07 / 5.45 & 10.48 / \textbf{4.58} & 7.39 / 4.83 & 2.58$\times$ & 2.29$\times$ & 1.53$\times$ \\
+Toán & 32 & 17.57 / 11.40 & 13.60 / \textbf{9.16} & 11.87 / 12.59 & 1.54$\times$ & 1.48$\times$ & 0.94$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Khảo sát lượng tử hóa mô hình đích (\texttt{sweep64}, $T{=}0$, drafter \texttt{DSpark} $K{=}7$ giữ \texttt{BF16}). Ba cột giữa ghi TPOT (ms/token); in đậm TPOT thấp nhất mỗi hàng. Ba cột cuối ghi speedup theo TPOT so với mốc nền cùng mức nén. Thông lượng đo tại $B{=}32$: toán \texttt{W8A8+DS} 3,453.6~tok/s, \texttt{W4A16 Base} 2,687.4~tok/s, \texttt{W4A16+DS} 2,509.2~tok/s; tóm tắt \texttt{W8A8 Base} 1,393.5~tok/s, \texttt{W8A8+DS} 1,133.7~tok/s.}
+\label{tab:rq2_quant}
+\end{table*}
+
+\paragraph{Đối chứng toán Anh--Việt.}
+Hình~\ref{fig:step2_en_vi} so sánh trực tiếp 64 cặp đề toán \texttt{Global-MGSM} tương ứng giữa tiếng Việt và tiếng Anh (\texttt{BF16}, $B{=}1, T{=}0$), cho thấy mức giảm $\tau$ (khung giữa) và sự đổi thứ hạng speedup giữa \texttt{EAGLE-3} và \texttt{Qwen3-0.6B} (khung trái) khi chuyển sang tiếng Việt. Khi đi từ tiếng Anh sang tiếng Việt, $\tau$ giảm khoảng 10\% ở \texttt{EAGLE-3} ($3.53 \to 3.14$; $-11.1\%$) và \texttt{DSpark} ($4.19 \to 3.77$; $-9.9\%$), trong khi \texttt{Qwen3-0.6B} chỉ giảm khoảng 1\% ($4.13 \to 4.08$; $-1.1\%$). Hệ quả là trên tiếng Anh, \texttt{EAGLE-3} nhanh hơn \texttt{Qwen3-0.6B} (2.35$\times$ so với 2.15$\times$), còn trên tiếng Việt hai drafter xấp xỉ nhau (2.07$\times$ so với 2.13$\times$, chênh khoảng 3\% trên phép đo một lượt). Xét về độ dài, 64 đề tiếng Việt tốn nhiều hơn tiếng Anh 30.4\% token nếu tính cả dấu câu (hoặc 34.1\% nếu bỏ dấu câu). Nguyên nhân giảm $\tau$ có thể liên quan tới tỷ lệ dữ liệu tiếng Việt khi huấn luyện drafter, song giả thuyết này chưa được đối chứng EN--VI hỗ trợ trực tiếp: ngoài phạm vi chỉ ở toán và chưa tách cấu trúc bản dịch, kiểm tra CPU trên 7 lượt \texttt{global\_\allowbreak mgsm\_\allowbreak vi\_\allowbreak 250} (Bảng~\ref{tab:think_lang_audit}, Phụ lục~\ref{app:think_lang}) cho thấy dù prompt (\texttt{configs/\allowbreak prompts/\allowbreak math\_\allowbreak thinking.yaml}) yêu cầu suy luận hoàn toàn bằng tiếng Việt, \texttt{Qwen3-8B} không tuân thủ trong \texttt{<think>}: 92.8--96.8\% lời giải (232--242/250) có nhiều từ tiếng Anh hơn tiếng Việt có dấu (chỉ phần sau \texttt{</think>} giữ tiếng Việt). Do đó, chênh lệch toán--tóm tắt trộn tác vụ với ngôn ngữ sinh, còn đối chứng EN--VI chủ yếu đổi ngôn ngữ đề bài.
+
+\subsection{RQ2: Giới hạn hệ thống và nút cổ chai GPU}
+\label{subsec:rq2}
+
+Lợi ích tăng tốc thu hẹp dần khi tăng kích thước lô, nén mô hình đích hoặc kéo dài ngữ cảnh đầu vào. Bốn đoạn sau phân tích lần lượt từng trục trên \texttt{sweep64} ($B{=}1$ được lọc đúng 64 mã chung \texttt{in\_sweep64 == true}).
+
+\paragraph{Kích thước lô, độ sâu $K$ và Adaptive Verification.}
+Khi tải kiểm chứng $B(K{+}1)$ tăng, giải mã suy đoán độ sâu cố định suy giảm mạnh trên tác vụ tóm tắt ($\tau$ thấp): tại $B{=}32$, cả \texttt{DSpark} ($K{=}7$) và \texttt{Qwen3-0.6B} ($K{=}5$) đều chậm hơn mốc nền \texttt{BF16}. Việc quét $K \in \{3, 5, 7\}$ (Hình~\ref{fig:step2_bk_crossover} và Bảng~\ref{tab:ksweep_tau_alpha}, Phụ lục~\ref{app:sys_ext}) cho thấy ở tóm tắt \texttt{BF16} $B{=}1$, giảm $K$ của \texttt{Qwen3-0.6B} từ 5 xuống 3 nâng speedup lên 1.58$\times$ (cao nhất trong các cấu hình \texttt{BF16} đã đo ở $B{=}1$; \texttt{DSpark} chưa được quét $K$ ở $B{=}1$). Hình~\ref{fig:step2_adaptive} đối chiếu cặp trên cùng backend \texttt{TRITON\_ATTN}, với điểm cắt từ $B{=}16$ trở đi khi đường liền (\emph{Adaptive}) vượt đường đứt (Fixed-$K{=}7$). Cụ thể, \emph{Adaptive Verification} chịu chi phí phụ 1.3--7.0\% (theo TPOT) ở $B \le 8$, bắt đầu có lợi từ $B{=}16$, và tại $B{=}32$ nâng speedup (theo TPOT) trên toán từ 1.63$\times$ lên 1.74$\times$ và trên tóm tắt từ 0.90$\times$ lên 1.03$\times$ (xấp xỉ hòa vốn).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{../../results/figures/step2_triton_fixed_vs_adaptive.pdf}
-\caption{Đối chiếu cặp trên \texttt{TRITON\_ATTN} giữa \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) và Adaptive Verification (\texttt{adapt}) với $B \in \{1..32\}$, cho thấy khả năng phục hồi tốc độ ở $B \in \{16, 32\}$.}
+\caption{Đối chiếu cặp trên \texttt{BF16} cùng backend \texttt{TRITON\_ATTN} (\texttt{sweep64}, $T{=}0$) giữa \texttt{DSpark} Fixed-$K{=}7$ (\texttt{k7triton}) và \emph{Adaptive Verification} (\texttt{adapt}) theo $B \in \{1..32\}$.}
 \label{fig:step2_adaptive}
 \end{figure*}
 
-\paragraph{Trục 2: Lượng tử hóa mô hình đích và Hiệu ứng thu hẹp Speedup Headroom.}
-Như minh họa tại Hình~\ref{fig:step2_quant_headroom}, nén trọng số mô hình đích làm thu hẹp đơn điệu dư địa tăng tốc nội bộ của Speculative Decoding vì mô hình đích đã nhanh sẵn trong khi drafter vẫn giữ ở \texttt{BF16}. Trên tóm tắt ($B{=}1$, \texttt{sweep64}), speedup của \texttt{DSpark} so với mốc nền cùng độ chính xác giảm từ \textbf{1,45$\times$} (\texttt{BF16}) xuống \textbf{1,31$\times$} (\texttt{W8A8}) và \textbf{1,08$\times$} (\texttt{W4A16}), đồng thời tụt xuống dưới $1,0\times$ ở $B{=}8$ (0,80$\times$) và $B{=}32$ (0,67$\times$) trên \texttt{W4A16}. Dù vậy, trên giải toán ($\tau$ cao), kết hợp lượng tử hóa với \texttt{DSpark} tạo ra hai cấu hình tuyệt đối mạnh nhất: \textbf{\texttt{W4A16 + DSpark}} đạt độ trễ đơn luồng thấp nhất trong toàn bộ 184 lượt chạy (\textbf{2,68~ms/tok}, 372,8~tok/s, gấp 2,33$\times$ \texttt{W4A16 base} và 4,96$\times$ \texttt{BF16 base}), còn \textbf{\texttt{W8A8 + DSpark}} đạt thông lượng đỉnh tại $B{=}32$ (\textbf{3.453,6~tok/s}, 1,48$\times$ \texttt{W8A8 base}) nhờ nhân Tensor Core INT8 trên A100.
-
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_quant_headroom.pdf}
-\caption{Bước~2 Trục~2: Hiện tượng thu hẹp dư địa tăng tốc nội bộ của Speculative Decoding so với mốc nền cùng độ chính xác (\texttt{BF16} $\to$ \texttt{W8A8} $\to$ \texttt{W4A16}) ở $B \in \{1, 8, 32\}$.}
-\label{fig:step2_quant_headroom}
+\includegraphics[width=0.96\textwidth]{../../results/figures/nsys_step_breakdown.pdf}
+\caption{Phân rã độ trễ từng bước giải mã trên 8 cấu hình trạng thái ổn định (40 bước/điểm) bằng Nsight Systems trên A100; 7 điểm ngữ cảnh chuẩn chạy trên \texttt{xlsum\_vi\_sweep64} và điểm 16K chạy trên \texttt{longctx\_xlsum\_16k} ($T{=}0$, \texttt{max\_tokens=128}, \texttt{ignore\_eos=True}).}
+\label{fig:nsys_step_breakdown}
 \end{figure*}
 
-\paragraph{Trục 3 \& 4: Ảnh hưởng CUDA Graph, Ngữ cảnh dài 1K--16K và Đối chứng Anh--Việt.}
-Tắt CUDA Graph (\texttt{--enforce-eager}, Hình~\ref{fig:step2_cg_ctx} trên) gây tổn thất nặng nề cho drafter tự hồi quy nhiều bước \texttt{Qwen3-0.6B}: TPOT ở $B{=}1$ tăng vọt $3,55\times$ trên tóm tắt ($8,9 \to 31,6$~ms, chậm hơn baseline eager chỉ còn 0,65$\times$) và $3,62\times$ trên toán ($6,3 \to 22,8$~ms, 0,90$\times$) do 5 lần phóng kernel tuần tự từ CPU. Ngược lại, \texttt{DSpark} sinh một khối duy nhất chỉ chậm đi $1,39\times$--$1,45\times$ ($9,2 \to 12,8$~ms tóm tắt; $4,5 \to 6,5$~ms toán), thậm chí nới rộng speedup tương đối lên 1,60$\times$ (tóm tắt) và 3,17$\times$ (toán). Khi mở rộng ngữ cảnh từ 1K lên 16K (Hình~\ref{fig:step2_cg_ctx} dưới), cả hai drafter khởi đầu ở $\approx 1,45\times$ tại 1K ($B{=}1$) nhưng trượt dưới 1,0$\times$ ở 8K (\texttt{DSpark}: 0,81$\times$) và 16K (\texttt{Qwen3-0.6B}: 0,80$\times$; \texttt{DSpark}: 0,60$\times$), và đã xuống dưới 1,0$\times$ ngay từ 4K khi $B{=}4$ (0,89$\times$ / 0,91$\times$). Đáng chú ý, \texttt{Qwen3-0.6B} giữ vững $\tau$ ($2,96 \to 2,98$ từ 1K--16K), còn $\tau$ của \texttt{DSpark} suy giảm đơn điệu ($1,88 \to 1,67 \to 1,37 \to 1,26$), cộng hưởng thêm chi phí attention ngữ cảnh dài. Hình~\ref{fig:step2_en_vi} trực quan hóa cặp đối chứng \texttt{MGSM-EN-64} so với \texttt{MGSM-VI-64}, khẳng định nhóm drafter biểu diễn ẩn hụt ${\sim}0,4$ token chấp nhận trên tiếng Việt trong khi \texttt{Qwen3-0.6B} đa ngữ gần như bất biến theo ngôn ngữ.
+\paragraph{Lượng tử hóa mô hình đích.}
+Bảng~\ref{tab:rq2_quant} so sánh ba mức nén khi giữ drafter ở \texttt{BF16}, trình bày đồng thời TPOT (ba cột giữa) và speedup nội bộ so với mốc nền cùng mức nén (ba cột cuối). Nén mô hình đích làm giảm speedup nội bộ ở mọi tác vụ và kích thước lô. Điểm giao đáng chú ý trên giải toán là: tại $B{=}1$, \texttt{W4A16 + DSpark} có TPOT thấp nhất (2.77~ms), nhưng từ $B{=}8$ trở đi \texttt{W8A8 + DSpark} vượt qua (4.58 so với 4.83~ms ở $B{=}8$; 9.16 so với 12.59~ms ở $B{=}32$). Tại $B{=}32$, thông lượng đo được cao nhất trên toán là \texttt{W8A8 + DSpark} (3,453.6~tok/s, so với 2,347.2~tok/s của \texttt{W8A8 Base}), trong khi trên tóm tắt là \texttt{W8A8 Base} không drafter (1,393.5~tok/s, so với 1,133.7~tok/s khi thêm \texttt{DSpark} và 1,129.0~tok/s của \texttt{W4A16 Base}). Các mức 0.94$\times$ (\texttt{W4A16}, toán $B{=}32$) và 0.82$\times$ (\texttt{W8A8}, tóm tắt $B{=}32$) trong bảng đều là speedup theo TPOT so với mốc nền cùng mức nén.
 
-\begin{figure*}[t]
+\paragraph{CUDA Graph và ngữ cảnh dài.}
+Khi tắt CUDA Graph (\texttt{--enforce-eager}, Hình~\ref{fig:step2_cg_ctx} ở Phụ lục~\ref{app:sys_ext}), TPOT tại $B{=}1$ của \texttt{Qwen3-0.6B} tăng 3.54--3.64$\times$ (chậm hơn mốc \texttt{base eager}) do nhiều lần launch kernel tuần tự, trong khi \texttt{DSpark} chỉ tăng 1.39--1.43$\times$. Trên ngữ cảnh dài ghép nối (\texttt{BF16}, $K$ cố định, \texttt{ignore\_eos=True}, 128 token sinh, 16--24 mẫu), speedup giảm dần: tại $B{=}1$, mức 8K không còn lợi ích đáng kể (\texttt{Qwen3-0.6B}: 1.004$\times$; \texttt{DSpark}: 0.81$\times$) và chậm hơn mốc nền ở 16K (0.80$\times$ / 0.60$\times$); tại $B{=}4$, cả hai tụt dưới 1.0$\times$ từ 4K. Thời gian TTFT đo một lượt ở $B{=}4$, 16K ghi nhận 3.31~s (\texttt{Base}), 4.71~s (\texttt{Qwen3-0.6B}) và 3.23~s (\texttt{DSpark}).
+
+\begin{table*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.4em]
-\includegraphics[width=0.92\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
-\caption{Bước~2 Trục~3 \& 4: Trên: Full CUDA Graph so với \texttt{--enforce-eager} tại $B \in \{1, 8\}$. Dưới: Mở rộng độ dài ngữ cảnh 1K--16K token (\texttt{longctx\_xlsum}) tại $B \in \{1, 4\}$.}
-\label{fig:step2_cg_ctx}
-\end{figure*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{../../results/figures/step2_mgsm_en_vs_vi.pdf}
-\caption{Đối chứng chéo ngôn ngữ trên đúng cùng 64 bài toán \texttt{Global-MGSM} (\texttt{MGSM-VI-64} so với \texttt{MGSM-EN-64}, \texttt{BF16}, $B{=}1, T{=}0$): hệ số tăng tốc, độ dài chấp nhận ($\tau$) và Pass@1.}
-\label{fig:step2_en_vi}
-\end{figure*}
-
-\paragraph{Phân tích nút cổ chai phần cứng bằng Nsight Systems.}
-Hình~\ref{fig:nsys_profiling} phân rã 8 điểm cấu hình trạng thái ổn định trên A100 (sai số cộng tính $<0,001$~ms). Bốn cơ chế phần cứng lý giải toàn bộ xu hướng hệ thống: (1)~\texttt{BF16 Base} ở $B{=}1$ thuần nghẽn băng thông bộ nhớ (13,44~ms/bước, 74,0\% băng thông DRAM, chỉ 23,6\% Tensor Core); (2)~\texttt{Qwen3-0.6B} tiêu tốn tới 12,46~ms (\textbf{47,6\%}) cho pha draft cùng 1,38~ms chi phí CPU (26,17~ms/bước), còn \texttt{DSpark} cắt thời gian draft $3,77\times$ xuống 3,31~ms (19,6\%) với chỉ 0,21~ms chi phí CPU (16,84~ms/bước); (3)~tại $B{=}16$, \texttt{BF16 DSpark} dịch chuyển mạnh sang bão hòa tính toán (DRAM giảm $74,6\% \to 56,7\%$, Tensor Core tăng gần gấp đôi $24,4\% \to 45,8\%$), còn \texttt{W4A16 DSpark} ở $B{=}1$ giảm một nửa pha verify ($13,32 \to 6,40$~ms) khiến tỷ trọng pha draft \texttt{BF16} (3,30~ms) vọt từ 19,6\% lên \textbf{33,3\%} (giải thích trực tiếp hiệu ứng thu hẹp headroom); và (4)~ở ngữ cảnh 16K ($B{=}1$), thời gian nhân attention của \texttt{DSpark} tăng vọt \textbf{12,8$\times$} ($1,18 \to 15,15$~ms), vượt qua GEMM (14,56~ms) để trở thành nút cổ chai chính (30,70~ms/bước).
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.92\textwidth]{../../results/figures/nsys_step_breakdown.pdf}\\[0.4em]
-\includegraphics[width=0.95\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
-\caption{Phân tích Nsight Systems trên 8 cấu hình trạng thái ổn định trên A100. Trên: phân rã độ trễ từng bước (Draft, Verify, CPU overhead). Dưới: mức sử dụng DRAM/SM/Tensor Core và tỷ trọng kernel GEMM so với Attention.}
-\label{fig:nsys_profiling}
-\end{figure*}
-
-\subsection{Bước 3: Kiểm chứng bảo toàn và Đường biên Pareto Tốc độ -- Chất lượng}
-
-\paragraph{Kiểm chứng bảo toàn theo các mức độ chính xác (Phần 3A).}
-Dù giải mã suy đoán bảo toàn phân phối về mặt lý thuyết ở chế độ tham lam
-($T{=}0$) \citep{leviathan2023fast}, bước kiểm chứng song song của mô hình đích
-thay đổi chiều nhân ma trận từ $M{=}1$ (GEMV) sang $M{=}K{+}1$ (GEMM), làm phát
-sinh sai khác tích lũy dấu phẩy động hoặc số nguyên ở mức kernel GPU.
-Bảng~\ref{tab:lossless_exact_match} tổng hợp kết quả so khớp cấp token trực tiếp
-bằng ID \texttt{vllm\_api} trên đủ 16 cặp với mốc \texttt{Target-only} cùng độ
-chính xác: bản đầy đủ \texttt{BF16} ($n{=}300$ \texttt{XL-Sum}
-\citep{hasan2021xlsum}; $n{=}250$ \texttt{Global-MGSM} \citep{shi2022mgsm}) và
-tập con \texttt{sweep64} ($n{=}64$ mỗi tác vụ) cho \texttt{W4A16} và
-\texttt{W8A8}. Điểm then chốt là trên mọi mức nén đều ghi nhận \textbf{0} mẫu
-lệch tại vị trí token 0 (xác nhận đầu ra prefill giống hệt nhau) và tất cả các
-bộ drafter trùng khớp nhau \textbf{100,00\%} từng token (cả bốn drafter
-\texttt{BF16} trên tập đầy đủ, và cặp \texttt{DSpark} so với
-\texttt{Qwen3-0.6B} trên \texttt{W4A16} và \texttt{W8A8} \texttt{sweep64}). Bằng
-chứng này khẳng định sai khác chỉ bắt nguồn từ phép tính số học của kernel kiểm
-chứng mô hình đích chứ không phụ thuộc vào kiến trúc drafter.
-
-Do nhân \texttt{W4A16} Marlin \citep{frantar2024marlin} tích lũy ở FP16/BF16,
-\texttt{W4A16} tái lập sát đặc điểm sai khác của \texttt{BF16} (48,44\% so với
-48,67\% Seq EM trên tóm tắt; vị trí lệch trung vị 77 so với 86). Ngược lại, nhân
-\texttt{W8A8} INT8 \citep{xiao2023smoothquant} nhạy hơn giữa $M{=}1$ và
-$M{=}K{+}1$, làm Seq EM giảm về 0,00\% (vị trí lệch trung vị 22 trên tóm tắt và
-43 trên toán). Tuy nhiên, ngữ nghĩa bài toán vẫn được bảo toàn trên các lời giải
-không bị cắt cụt: không có đáp án nào bị đảo trên cả 221 cặp \texttt{BF16}
-(0/221) và 53 cặp \texttt{W8A8} (0/53); chỉ có 2/56 cặp \texttt{W4A16} đổi đáp
-án nhưng bù trừ nhau nên Pass@1 trên \texttt{sweep64} vẫn giữ nguyên 82,81\% ở
-cả \texttt{base} và \texttt{DSpark}.
-
-\begin{table}[t]
-\centering
-\small
-\begin{tabular}{@{}llrrrr@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.83}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l cccc ccc@{}}
 \toprule
-\textbf{Mức nén (N)} & \textbf{Tác vụ} & \textbf{Seq EM} & \textbf{Tok M.} & \textbf{Med Div} & \textbf{Flip} \\
+ & \multicolumn{4}{c}{\textbf{Toán (\texttt{Global-MGSM}, $N{=}250$, $B{=}1, T{=}0$)}} & \multicolumn{3}{c}{\textbf{Tóm tắt (\texttt{XL-Sum}, $N{=}300$, $B{=}1, T{=}0$)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-8}
+\textbf{Cấu hình} & \textbf{TPOT (Spd)} & \textbf{Pass@1} & \textbf{Cắt cụt} & \textbf{Không cắt} & \textbf{TPOT (Spd)} & \textbf{ROUGE-L} & \textbf{Judge (1--5)} \\
 \midrule
-\texttt{BF16} (300) & \texttt{XL-Sum} & 48,67\% & 77,22\% & 86,0 & N/A \\
-\texttt{BF16} (250) & \texttt{G-MGSM} & 14,00\% & 31,12\% & 148,0 & 0/221 \\
-\midrule
-\texttt{W4A16} (64) & \texttt{XL-Sum} & 48,44\% & 76,18\% & 77,0 & N/A \\
-\texttt{W4A16} (64) & \texttt{G-MGSM} & 12,50\% & 28,91\% & 162,0 & 2/56 \\
-\midrule
-\texttt{W8A8} (64) & \texttt{XL-Sum} & 0,00\% & 26,04\% & 22,0 & N/A \\
-\texttt{W8A8} (64) & \texttt{G-MGSM} & 0,00\% & 10,58\% & 43,0 & 0/53 \\
+\texttt{BF16 Base} & 13.30 (1.00$\times$) & 88.80\% & 8.00\% & 96.52\% & 13.36 (1.00$\times$) & 13.85 & 4.921 \\
+\texttt{BF16 + DSpark} ($K{=}7$) & 4.47 (2.98$\times$) & 87.20\% & 9.60\% & 96.02\%$^{*}$ & 9.03 (1.48$\times$) & 13.86 & 4.927 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 3.55 (3.75$\times$) & 88.00\% & 8.00\% & 95.65\% & 7.06 (1.89$\times$) & 14.10 & 4.921 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & \textbf{2.68 (4.96$\times$)} & 85.60\% & 7.60\% & 92.64\% & \textbf{5.65 (2.36$\times$)} & 13.76 & 4.903 \\
 \bottomrule
 \end{tabular}
-\caption{Kiểm chứng bảo toàn Phần 3A so với mốc \texttt{Target-only} cùng độ chính xác ở $B{=}1, T{=}0$ (ID \texttt{vllm\_api}). Seq EM liên drafter đạt 100,00\% trên mọi mức nén và tác vụ, với 0 mẫu lệch ở vị trí 0. Cột \textbf{Flip} đếm số cặp toán không cắt cụt bị đổi đáp án cuối.}
-\label{tab:lossless_exact_match}
-\end{table}
+\caption{Bảng chất lượng gộp RQ3 ($B{=}1, T{=}0$, tập \texttt{full}). Speedup (Spd) tính theo TPOT so với \texttt{BF16 Base}. Chỉ in đậm TPOT thấp nhất (tăng tốc cao nhất); không in đậm các cột chất lượng vì khác biệt giữa bốn cấu hình chưa có ý nghĩa thống kê. Tóm tắt có 0\% cắt cụt ở cả bốn cấu hình. $^{*}$Mẫu \texttt{mgsm\_0112} của \texttt{BF16+DSpark} bị cắt cụt nhưng vẫn trích đúng đáp án nên tỷ lệ đúng không cắt là 217/226 (tổng đúng 218/250). Thông lượng đo (tok/s) toán/tóm tắt: \texttt{BF16 Base} 74.8/72.2; \texttt{BF16+DS} 227.0/104.4; \texttt{W8A8+DS} 285.5/134.9; \texttt{W4A16+DS} 372.8/159.4.}
+\label{tab:rq3_quality}
+\end{table*}
 
-\paragraph{Chất lượng Giải toán tiếng Việt và Phân tích lỗi (Phần 3B).}
-Bảng~\ref{tab:math_eval_quant} trình bày độ chính xác và tỷ lệ lỗi trên trọn bộ
-250 mẫu \texttt{Global-MGSM} qua ba mức lượng tử hóa. Cả bốn drafter
-\texttt{BF16} cùng đạt 87,20\% Pass@1 ($-1,60$ điểm~\%; mốc \texttt{BF16 Base}
-đạt 88,80\%) với 0,00\% rò rỉ chữ Hán và 0,40\% lặp vòng; kiểm tra đối cặp xác
-nhận \textbf{0} mẫu suy giảm không cắt cụt, vì cả 8 câu \texttt{BF16 Base} làm
-đúng nhưng \texttt{BF16 + DSpark} làm sai đều chạm ngưỡng cắt cụt
-\texttt{max\_tokens=2048}. Khi ghép \texttt{DSpark} với \texttt{W8A8}, tốc độ
-giải mã tăng từ 75,2 lên 281,6 tok/s ($3,75\times$ so với \texttt{BF16 Base})
-trong khi vẫn giữ 88,00\% Pass@1 ($-0,80$ điểm~\% so với \texttt{BF16 Base},
-$+0,80$ điểm~\% so với \texttt{BF16 + DSpark}), 0,00\% chữ Hán, 0,00\% lặp vòng
-và \textbf{0} mẫu suy giảm lập luận không cắt cụt so với \texttt{BF16 Base}
-(cả 10 lỗi không cắt cụt của \texttt{W8A8 + DSpark} đều đã sai ở
-\texttt{BF16 Base} hoặc \texttt{BF16 + DSpark}).
-
-Việc đẩy tốc độ lên mức cao nhất 372,6 tok/s ($4,96\times$ so với
-\texttt{BF16 Base}) với \texttt{W4A16 + DSpark} làm Pass@1 giảm xuống 85,60\%
-($-3,20$ điểm~\%). Rà soát thủ công xác nhận bộ trích xuất đạt độ chính xác
-100\% trên mọi mẫu không cắt cụt (qua nhánh \texttt{primary\_prefix}) và cô lập
-được \textbf{6 ca suy giảm lập luận không cắt cụt thực thụ} do nén trọng số
-4-bit (\texttt{mgsm\_0048}, \texttt{mgsm\_0065}, \texttt{mgsm\_0115},
-\texttt{mgsm\_0162}, \texttt{mgsm\_0164}, \texttt{mgsm\_0223}), song song với 6
-câu hồi phục từ nhóm cắt cụt của \texttt{BF16 Base}. Sáu ca suy giảm này xuất
-phát từ bỏ sót đại lượng phụ trong bài toán nhiều thực thể, trượt bất đẳng thức
-biên ($50D < 300$ bị lấy thành $5$ thay vì giải $50D = 300$), và thỉnh thoảng
-rò rỉ thẻ giữ chỗ nguyên văn từ mẫu prompt, trong khi cắt cụt
-\texttt{max\_tokens=2048} vẫn là nguyên nhân lỗi lớn nhất ở cả ba mức nén
-(7,60\%--9,60\%).
-
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\small
-\begin{tabular}{@{}lrrrrrr@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.83}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l cccc ccc@{}}
 \toprule
-\textbf{Cấu hình} & \textbf{tok/s} & \textbf{Pass@1} & \textbf{CJK} & \textbf{Rep} & \textbf{Trunc} & \textbf{Tok} \\
+ & \multicolumn{4}{c}{\textbf{Toán (\texttt{global\_mgsm\_vi\_sweep64}, $N{=}64$)}} & \multicolumn{3}{c}{\textbf{Tóm tắt (\texttt{xlsum\_vi\_sweep64}, $N{=}64$)}} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-8}
+\textbf{Cấu hình ($B{=}1, T{=}0$)} & \textbf{Pass@1} & \textbf{Cắt cụt} & \textbf{Không cắt} & \textbf{McNemar vs.\ cùng gốc} & \textbf{ROUGE-1} & \textbf{ROUGE-2} & \textbf{ROUGE-L} \\
 \midrule
-\texttt{BF16 Base} & 75,2 & 88,80\% & 0,00\% & 0,40\% & 8,00\% & 789,5 \\
-\texttt{BF16 + DSpark} & 223,6 & 87,20\% & 0,00\% & 0,40\% & 9,60\% & 790,9 \\
-\texttt{W8A8 + DSpark} & 281,6 & 88,00\% & 0,00\% & 0,00\% & 8,00\% & 777,4 \\
-\texttt{W4A16 + DSpark} & 372,6 & 85,60\% & 0,00\% & 0,00\% & 7,60\% & 828,8 \\
+\texttt{BF16 Base} & 58/64 (90.62\%) & 5/64 (7.81\%) & 58/59 (98.31\%) & --- & 20.86 & 8.59 & 13.44 \\
+\texttt{BF16 + DSpark} ($K{=}7$) & 55/64 (85.94\%) & 8/64 (12.50\%) & 55/56 (98.21\%) & $b{=}3, c{=}0, p{=}0.2500$ & 20.93 & 8.51 & 13.46 \\
+\texttt{W8A8 Base} & 53/64 (82.81\%) & 8/64 (12.50\%) & 53/56 (94.64\%) & vs.\ BF16: $b{=}6, c{=}1, p{=}0.1250$ & 20.90 & 8.76 & 13.54 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 53/64 (82.81\%) & 10/64 (15.62\%) & 53/54 (98.15\%) & $b{=}1, c{=}1, p{=}1.0000$ & 20.56 & 8.64 & 13.64 \\
+\texttt{W4A16 Base} & 53/64 (82.81\%) & 7/64 (10.94\%) & 53/57 (92.98\%) & vs.\ BF16: $b{=}7, c{=}2, p{=}0.1797$ & 20.09 & 8.40 & 13.25 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & 53/64 (82.81\%) & 6/64 (9.38\%) & 53/58 (91.38\%) & $b{=}2, c{=}2, p{=}1.0000$ & 20.49 & 8.47 & 13.32 \\
 \bottomrule
 \end{tabular}
-\caption{Đánh giá giải toán Phần 3B trên toàn tập \texttt{Global-MGSM} ($n{=}250$, $B{=}1, T{=}0$). Tốc độ tính bằng $1000/\text{pr\_tpot\_mean\_ms}$. Cả bốn drafter \texttt{BF16} có kết quả trùng khớp với \texttt{BF16 + DSpark}.}
-\label{tab:math_eval_quant}
-\end{table}
+\caption{Ma trận 2$\times$3 tách lượng tử hóa khỏi drafter trên đúng 64 mã chung của \texttt{sweep64} ($B{=}1, T{=}0$). Trên tập giao không cắt giữa Base và DSpark: \texttt{BF16} (56 câu, 0 lệch), \texttt{W8A8} (53 câu, 0 lệch), \texttt{W4A16} (56 câu, 1 câu Base đúng mà DSpark sai là \texttt{mgsm\_0065} và 1 câu đổi đáp án sai sang sai khác là \texttt{mgsm\_0160}).}
+\label{tab:a1_quant_split}
+\end{table*}
 
-\paragraph{Đối chứng chéo ngôn ngữ tiếng Anh (\texttt{MGSM-EN-64}).}
-Để tách biệt ảnh hưởng riêng của tiếng Việt khỏi năng lực suy luận tổng quát của
-mô hình, chúng tôi đánh giá thêm bốn cấu hình \texttt{BF16} (\texttt{base},
-\texttt{Qwen3-0.6B}, \texttt{EAGLE-3} và \texttt{DSpark}) trên đúng cùng 64 bài
-toán \texttt{Global-MGSM} \citep{shi2022mgsm} bằng tiếng Anh
-(\texttt{global\_mgsm\_en\_sweep64}, $B{=}1, T{=}0$,
-\texttt{enable\_thinking=true}). Với tiền tố chuẩn tiếng Anh
-(\texttt{Final Answer: <number>}), cả bốn cấu hình đều đạt \textbf{95,31\%}
-Pass@1 (61/64, 0 lỗi không cắt cụt, 0,00\% chữ Hán, 0,00\% lặp vòng và 4,69\%
-cắt cụt), so với 90,62\% (\texttt{base}) và 85,94\% (các drafter; 12,50\% cắt
-cụt) trên cùng tập con 64 câu tiếng Việt. Kiểm chứng bảo toàn trên
-\texttt{math\_en} phản ánh đúng quy luật ở tiếng Việt: ba bộ drafter trùng nhau
-100,00\%, đạt 12,50\% Seq EM (26,93\% khớp token, vị trí lệch trung vị 162,5) so
-với \texttt{bf16\_\_base}, và \textbf{0} mẫu đổi đáp án trên cả 60 cặp không cắt
-cụt (0/60). Đáng chú ý, tiếng Anh làm tăng độ dài chấp nhận $\tau$ và hệ số tăng
-tốc ở hai drafter dùng biểu diễn ẩn---\texttt{EAGLE-3} ($3,14 \to 3,53$,
-$+0,39$; tăng tốc $2,07\times \to 2,35\times$) và \texttt{DSpark}
-($3,77 \to 4,19$, $+0,41$; $2,94\times \to 3,32\times$)---trong khi mô hình nhỏ
-tiền huấn luyện đa ngữ \texttt{Qwen3-0.6B} gần như bất biến theo ngôn ngữ
-($4,08 \to 4,13$, $+0,05$; $2,13\times \to 2,15\times$). Phân tích đối chiếu ngôn ngữ
-(\texttt{en\_vi\_mgsm64}) lý giải trực tiếp chênh lệch này: trên cùng 64 đề
-toán, lời văn tiếng Việt tốn nhiều hơn 34,1\% tổng số token đầu vào so với tiếng
-Anh (4.419 so với 3.295 token; fertility lời văn 1,19 so với 1,05) và có tỷ lệ
-tách đa subword cao gấp $4,4\times$ (17,24\% so với 3,90\%), trong khi lời giải
-CoT tiếng Việt sinh ra cũng có độ phân mảnh từ cao gấp $3,4\times$ tiếng Anh
-(18,06\% so với 5,26\%).
+\paragraph{Phân rã bước giải mã bằng Nsight Systems.}
+Hình~\ref{fig:nsys_step_breakdown} (và Hình~\ref{fig:nsys_hw_bottleneck}, Phụ lục~\ref{app:sys_ext}) đo trên workload tóm tắt (\texttt{xlsum\_vi\_sweep64} cho 7 điểm ngữ cảnh chuẩn và \texttt{longctx\_xlsum\_16k} cho điểm 16K; đều $T{=}0$, \texttt{max\_tokens=128}, \texttt{ignore\_eos=True}), làm rõ tỷ trọng màu cam (pha draft) và mức tăng của cột 16K. Thứ nhất, ở $B{=}1$, \texttt{Qwen3-0.6B} tốn 47.6\% thời gian bước cho pha draft (12.46~ms) so với 19.6\% (3.31~ms) ở \texttt{DSpark}. Thứ hai, nén \texttt{W4A16} giảm gần một nửa pha verify (13.32 $\to$ 6.40~ms), đẩy tỷ trọng draft \texttt{BF16} lên 33.3\% và làm thu hẹp speedup nội bộ. Thứ ba, tăng lô lên $B{=}16$ trên \texttt{BF16 + DSpark} giúp giảm phụ thuộc băng thông (DRAM 74.6\% $\to$ 56.7\%) và tăng dùng Tensor Core (24.4\% $\to$ 45.8\%). Thứ tư, tại ngữ cảnh 16K ($B{=}1$), kernel attention của \texttt{DSpark} tăng từ 1.18 lên 15.15~ms (khoảng 49\% tổng thời gian bước).
 
-\paragraph{Chất lượng tóm tắt tiếng Việt khi lượng tử hóa.}
-Bảng~\ref{tab:sum_quality_pareto} tổng hợp điểm ROUGE-1/2/L âm tiết và giám khảo
-\texttt{gemini-3.5-flash-lite} trên trọn bộ 300 bài \texttt{XL-Sum} ở
-$B{=}1, T{=}0$ (tỷ lệ cắt cụt 0\% ở mọi cấu hình). Khi kết hợp \texttt{W4A16}
-(\texttt{Marlin}) với \texttt{DSpark} ($K{=}7$), tốc độ sinh tăng từ 74,9 lên
-177,0~tok/s (gấp $2,36\times$ mốc chuẩn BF16) trong khi chất lượng gần như giữ
-nguyên: ROUGE-L chỉ giảm $-0,09$ điểm ($13,85 \to 13,76$) và điểm Gemini Judge
-tổng hợp chỉ giảm $-0,018$ điểm ($4,921 \to 4,903$; trung thực $4,803$, bao phủ
-$4,927$, tự nhiên $4,980$). Ở cấu hình \texttt{W8A8} (\texttt{CUTLASS INT8}) +
-\texttt{DSpark}, tốc độ đạt 141,6~tok/s ($1,89\times$ mốc BF16) đồng thời giữ
-nguyên điểm Gemini Judge tổng hợp 4,921 (trung thực 4,830; bao phủ 4,943; tự
-nhiên 4,990) và đạt ROUGE-1/2/L 21,55 / 9,07 / 14,10.
+Hệ thức trực giác $\text{speedup} \approx \tau \times t_{\text{base}} / t_{\text{spec}}$ (với $t$ là thời gian một bước giải mã) nối trực tiếp $\tau$ và trace Nsight trên đúng tác vụ tóm tắt \texttt{xlsum\_vi\_sweep64} ($B{=}1, T{=}0$):
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\small
+  \item \texttt{DSpark} ($K{=}7$): $1.90 \times 13.44 / 16.84 \approx 1.52\times$ (đo trên \texttt{sweep64}: $1.45\times$).
+  \item \texttt{Qwen3-0.6B} ($K{=}5$): $2.98 \times 13.44 / 26.17 \approx 1.53\times$ (đo trên \texttt{sweep64}: $1.50\times$).
+\end{itemize}
+Dù \texttt{Qwen3-0.6B} có $\tau$ cao hơn 57\%, thời gian mỗi bước dài hơn 55\% do 5 bước đoán tuần tự nên tốc độ thực tế trên tóm tắt xấp xỉ \texttt{DSpark}. Lưu ý đây chỉ là ước lượng vì $\tau$ (benchmark \texttt{sweep64}) và $t$ (40 bước Nsight chạy \texttt{ignore\_eos=True}) đến từ hai lượt đo khác nhau.
 
-\begin{table}[t]
+\subsection{RQ3: Bảo toàn đầu ra và chất lượng tiếng Việt}
+\label{subsec:rq3}
+
+Chưa ghi nhận suy giảm chất lượng có ý nghĩa thống kê trên các tập kiểm tra đã đo (McNemar $p \ge 0.11$; Wilcoxon $p \ge 0.27$), song \texttt{W4A16} là cấu hình cần thận trọng. Bảng~\ref{tab:rq3_quality} tổng hợp tốc độ và chất lượng trên tập đầy đủ ($B{=}1, T{=}0$); do điểm chất lượng giữa bốn cấu hình rất sát nhau, các cột này không được in đậm.
+
+\paragraph{Khớp token và drafter ở \texttt{BF16}.}
+Trong mỗi mức lượng tử, các drafter cho chuỗi \texttt{output\_token\_ids} trùng nhau 100\% (và 0 mẫu lệch ở token 0), nên kết quả chất lượng đo với \texttt{DSpark} áp dụng được cho drafter còn lại trong đúng cấu hình và tập đã so. Đối chiếu Seq EM ba chiều trên \texttt{sweep64} (Bảng~\ref{tab:lossless_exact_match} và Bảng~\ref{tab:seq_em_3way}, Phụ lục~\ref{app:stats}) ghi nhận các mức cùng bậc độ lớn: tóm tắt đạt 57.8\% (Base B1 so với B8), 42.2\% (Base B1 so với DSpark) và 50.0\% (Base B8 so với DSpark); toán lần lượt đạt 17.2\%, 12.5\% và 14.1\%. Điều này phù hợp với giả thuyết sai khác số học dấu phẩy động khi đổi hình dạng phép tính, song chưa chứng minh nguyên nhân duy nhất ở cấp logits.
+
+\begin{table*}[t]
 \centering
-\small
-\begin{tabular}{@{}lcccc@{}}
+\scriptsize
+\renewcommand{\arraystretch}{0.77}
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}p{0.118\textwidth} p{0.865\textwidth}@{}}
 \toprule
-\textbf{Cấu hình ($B{=}1, T{=}0$)} & \textbf{tok/s} & \textbf{R-1 / R-2 / R-L} & \textbf{F / C / N} & \textbf{Judge} \\
-\midrule
-\texttt{BF16 Base} & 74,9 & 21,29 / 8,86 / 13,85 & 4,83 / 4,95 / 4,99 & 4,921 \\
-\texttt{BF16 + DSpark} & 110,7 & 21,25 / 8,80 / 13,86 & (kế thừa) & (kế thừa) \\
-\texttt{W8A8 + DSpark} & 141,6 & 21,55 / 9,07 / 14,10 & 4,83 / 4,94 / 4,99 & 4,921 \\
-\texttt{W4A16 + DSpark} & 177,0 & 21,04 / 8,64 / 13,76 & 4,80 / 4,93 / 4,98 & 4,903 \\
+\textbf{Mẫu / Cấu hình} & \textbf{Trích nguyên văn từ \texttt{results/raw/*.jsonl.gz} ($B{=}1, T{=}0$), điểm lỗi (Judge: trung thực/bao phủ/tự nhiên)} \\
+\midrule\addlinespace[-1.5pt]
+\multicolumn{2}{@{}p{0.985\textwidth}@{}}{\textbf{(a) Toán --- \texttt{mgsm\_0065} (\texttt{global\_mgsm\_vi\_sweep64}, đáp án đúng: 300).} \emph{Đề rút gọn:} Đi 100 dặm từ lần đổ đầy gần nhất, cần đổ 4 gallon để đầy lại, bình chứa 12 gallon. Hỏi đi được bao xa với một bình đầy?} \\
+\texttt{BF16 Base} (300, đúng) & ``[...] hiệu suất nhiên liệu của xe là 100 dặm / 4 gallon = 25 dặm/gallon. Bình xăng chứa được 12 gallon, nên với một bình xăng đầy, Sophia có thể lái được 25 dặm/gallon $\times$ 12 gallon = 300 dặm.'' \\
+\texttt{W4A16 Base} (300, đúng) & ``[...] hiệu suất tiêu thụ nhiên liệu của xe là 100 dặm / 4 gallon = 25 dặm/gallon. Với bình xăng chứa được 12 gallon, cô ấy có thể lái được 25 dặm/gallon $\times$ 12 gallon = 300 dặm.'' \\
+\texttt{W4A16+DS} (150, sai) & ``Điều này có nghĩa là sau khi đổ đầy bình xăng (12 gallon), cô ấy đã sử dụng \textbf{12 - 4 = 8 gallon} để đi 100 dặm. Từ đó, hiệu suất tiêu thụ xăng của xe là 100 dặm / 8 gallon = 12,5 dặm/gallon. Với bình xăng đầy 12 gallon, Sophia có thể lái được 12,5 $\times$ 12 = 150 dặm.'' \emph{(Bước sai: xem 4 gallon cần đổ thêm là lượng còn lại.)} \\
+\midrule\addlinespace[-1.5pt]
+\multicolumn{2}{@{}p{0.985\textwidth}@{}}{\textbf{(b) Toán --- \texttt{mgsm\_0164} (\texttt{global\_mgsm\_vi\_sweep64}, đáp án đúng: 50).} \emph{Đề VI mơ hồ do dịch (EN tách 2 câu; VI ghép bằng ``và'' không dấu phẩy):} ``Con búp bê có giá bằng 3 nhân vật hành động và một chiếc ô tô màu đỏ có giá 4 đô la.'' (5 ô tô đỏ, 3 nhân vật hành động, 1 nhân vật giá \$5).} \\
+\texttt{BF16 Base} (50, đúng) & \emph{Trong \texttt{<think>}:} ``Since each action figure is \$5, then the doll is 3 * 5 = \$15. [...] red cars (\$20) + action figures (\$15) + doll (\$15) = 20 + 15 + 15 = \$50.'' \\
+\texttt{W4A16 Base} (54, sai) & \emph{Trong \texttt{<think>}:} ``The stuffed animal's price is \textbf{3 action figures plus 1 red car}. [...] So total for the stuffed animal is \$15 + \$4 = \$19. [...] 20 + 15 + 19 = 54.'' \\
+\texttt{W4A16+DS} (54, sai) & \emph{Trong \texttt{<think>}:} ``the stuffed animal's price is equal to \textbf{3 action figures plus one red car}. [...] So total for the stuffed animal is \$15 + \$4 = \$19. [...] 20+15+19=54.'' \emph{(Cả hai bản \texttt{W4A16} đọc theo nghĩa còn lại của câu VI mơ hồ.)} \\
+\midrule\addlinespace[-1.5pt]
+\multicolumn{2}{@{}p{0.985\textwidth}@{}}{\textbf{(c) Tóm tắt --- \texttt{xlsum\_0001} (\texttt{xlsum\_vi\_300}).} \emph{Tiêu chí chọn:} mẫu đầu tiên theo \texttt{sample\_id} mà \texttt{BF16 Base} khác \texttt{W4A16+DS}.} \\
+Bài nguồn (trích) & ``Tuy nhiên theo những gì mà Nguyễn Anh Phương chứng kiến qua quá trình xin visa cho người chị thì thực tế khiến anh thất vọng. [...] Tôi còn được biết một số nhân viên làm thủ tục nhập cảnh tại các cửa khẩu vào Mỹ rất kỳ thị chủng tộc da đen, gốc Ả Rập và Đông Á [...]'' \\
+Tham chiếu (33 âm tiết) & ``Trong mắt Nguyễn Anh Phương, lãnh sự quán của một nước như Hoa Kỳ phải có gì đó văn minh hơn những cơ quan mà anh cho là cửa quyền ở Việt Nam.'' \\
+\texttt{BF16 Base} (113 âm tiết; R-L 12.33; Judge 5/5/5) & ``Nguyễn Anh Phương chia sẻ sự thất vọng khi chị gái của anh bị từ chối visa Mỹ dù có điều kiện tốt. Nhiều độc giả bày tỏ quan điểm rằng thủ tục xin visa Mỹ hiện nay rất phức tạp và có sự kỳ thị chủng tộc, đặc biệt với người da đen, gốc Ả Rập và Đông Á. Một số người cho rằng việc Mỹ tăng cường an ninh sau 9-11 khiến thủ tục nhập cảnh trở nên nghiêm ngặt hơn. Tuy nhiên, cũng có ý kiến cho rằng đây là hiện tượng cá biệt và không thể đánh giá toàn bộ tổ chức ngoại giao Mỹ dựa trên đó.'' \\
+\texttt{W4A16+DS} (140 âm tiết; R-L 11.56; Judge 4/5/5) & ``Nguyễn Anh Phương chia sẻ sự thất vọng khi chị gái của anh bị từ chối visa Mỹ dù có giấy tờ hợp lệ, phản ánh tình trạng thủ tục nhập cảnh Mỹ ngày càng nghiêm ngặt và phức tạp. Nhiều người dân Mỹ và nhân viên nhập cảnh có thái độ kỳ thị đối với một số nhóm dân tộc, gây ra nhiều phiền toái cho người nước ngoài. Tuy nhiên, các cơ quan Mỹ hiện nay hợp tác chặt chẽ để đảm bảo an ninh, điều này khiến thủ tục trở nên chậm trễ và khó khăn hơn. Một số độc giả đồng tình với trải nghiệm này, cho rằng việc xin visa Mỹ hiện nay không còn dễ dàng như trước, đồng thời bày tỏ mong muốn được giải quyết nhanh chóng để người thân đoàn tụ.'' \\
 \bottomrule
 \end{tabular}
-\caption{Tốc độ và chất lượng tóm tắt tiếng Việt trên \texttt{xlsum\_vi\_300} ($n{=}300$, 0\% cắt cụt; \textbf{F/C/N}: Trung thực/Bao phủ/Tự nhiên).}
-\label{tab:sum_quality_pareto}
-\end{table}
+\caption{Ví dụ nguyên văn ($B{=}1,T{=}0$); R-L: ROUGE-L âm tiết; \texttt{[...]}: lược; đậm: sai.}
+\label{tab:qual_examples}
+\end{table*}
 
-Hình~\ref{fig:step3_pareto} tổng hợp đường biên Pareto tốc độ -- chất lượng trên cả hai tác vụ tiếng Việt ($B{=}1, T{=}0$), khẳng định \textbf{\texttt{W8A8 + DSpark}} là điểm cân bằng tối ưu (281,6~tok/s, 88,0\% Pass@1, 14,10 ROUGE-L, 4,921 Judge) còn \textbf{\texttt{W4A16 + DSpark}} xác lập cực đại tốc độ (372,6~tok/s toán, 177,0~tok/s tóm tắt).
+\paragraph{Tác động lượng tử hóa và tách lỗi cắt cụt.}
+Trên 64 mẫu \texttt{sweep64} (Bảng~\ref{tab:a1_quant_split}), mức giảm Pass@1 ở cả \texttt{W8A8} và \texttt{W4A16} xuất hiện ngay khi chưa có drafter (cùng 82.81\% so với 90.62\% ở \texttt{BF16 Base}, tức giảm 7.8 điểm phần trăm; riêng \texttt{W4A16 Base} giảm xuống 92.98\% trên câu không cắt cụt). Tuy nhiên, do $N{=}64$ có dao động lớn (mỗi câu tương ứng 1.56 điểm phần trăm), ma trận 2$\times$3 chỉ dùng để tách nhân tố drafter khỏi lượng tử hóa, không dùng để ước lượng độ lớn mức giảm. Hơn nữa, mẫu \texttt{mgsm\_0065} có \texttt{W4A16 Base} giải đúng nhưng \texttt{W4A16 + DSpark} giải sai, và chỉ 2 trong 6 mã lỗi không cắt cụt của tập 250 (\texttt{mgsm\_0065}, \texttt{mgsm\_0164}) nằm trong \texttt{sweep64}, nên không quy mọi lỗi cho riêng lượng tử hóa.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.98\textwidth]{../../results/figures/step3_pareto_frontier.pdf}
-\caption{Đường biên Pareto tốc độ -- chất lượng trên giải toán tiếng Việt (\texttt{Global-MGSM}, sử dụng Pass@1 đo thật 87,2\% cho \texttt{BF16 + DSpark}) và tóm tắt (\texttt{XL-Sum} ROUGE-L và giám khảo \texttt{gemini-3.5-flash-lite}, $B{=}1, T{=}0$).}
-\label{fig:step3_pareto}
-\end{figure*}
+Trên toàn bộ 250 câu toán, chưa ghi nhận cấu hình nào khác biệt có ý nghĩa thống kê so với \texttt{BF16 Base} ($p \ge 0.115$): \texttt{BF16 + DSpark} giảm 1.6 điểm phần trăm (88.80\% $\to$ 87.20\%, $p{=}0.3877$), \texttt{W8A8 + DSpark} giảm 0.8 điểm phần trăm (88.80\% $\to$ 88.00\%, $p{=}0.7905$), còn \texttt{W4A16 + DSpark} giảm ròng 8 câu (88.80\% $\to$ 85.60\%, $p{=}0.1153$). Trên tập giao không cắt cụt, \texttt{BF16 + DSpark} trùng khớp với \texttt{BF16 Base} trên 221 câu (213/221, 0 lệch); \texttt{W8A8 + DSpark} cũng trùng khớp trên 222 câu (214/222, 0 lệch). Riêng \texttt{W4A16 + DSpark} phát sinh 6 câu sai mới trong tập giao 222 câu không cắt cụt (214 so với 208), còn các câu lệch còn lại đều do chạm trần 2,048 token (chi tiết $b, c$ và so cặp \texttt{BF16+DS} với \texttt{W8A8+DS} tại Bảng~\ref{tab:stat_tests}, Phụ lục~\ref{app:stats}).
+
+Trên đối chứng 64 cặp toán Anh--Việt, phần lớn khoảng cách Pass@1 đến từ việc chạm trần 2,048 token. Khi loại bỏ các câu cắt cụt, độ chính xác đạt 61/61 (100.00\%) ở tiếng Anh so với 58/59 (98.31\%, \texttt{BF16 Base}) và 55/56 (98.21\%, \texttt{BF16 + DSpark}) ở tiếng Việt.
+
+\paragraph{Chất lượng tóm tắt.}
+Điểm ROUGE-L cấp âm tiết và điểm Judge ẩn danh (Bảng~\ref{tab:rq3_quality}, 1,200 lượt trên 300 bài) đều rất sát nhau (Wilcoxon $p \in [0.2721; 0.9413]$; riêng trên \texttt{sweep64}, ROUGE-L giữa \texttt{Base} và \texttt{DSpark} chỉ lệch 0.02--0.10 điểm, Bảng~\ref{tab:a1_quant_split}). Do điểm Judge tập trung sát trần 5.0 (\emph{ceiling effect}, tiêu chí tự nhiên 4.98--4.99), chỉ số này ít nhạy với sai khác nhỏ giữa các mức lượng tử hóa.
+
+\paragraph{Ví dụ định tính.}
+Bảng~\ref{tab:qual_examples} trích nguyên văn hai câu toán trong \texttt{sweep64} (\texttt{mgsm\_0065}, \texttt{mgsm\_0164}) và bài tóm tắt đầu tiên theo thứ tự \texttt{sample\_id} mà đầu ra của \texttt{BF16 Base} và \texttt{W4A16 + DSpark} khác nhau (\texttt{xlsum\_0001}), minh họa bước rẽ nhánh sai ở toán và chênh lệch độ dài 3.4--4.2 lần giữa đầu ra với tham chiếu ở tóm tắt. Ở \texttt{mgsm\_0065}, \texttt{W4A16 + DSpark} hiểu nhầm 4 gallon cần đổ đầy thành 4 gallon còn lại trong bình, trong khi \texttt{W4A16 Base} vẫn giải đúng 300. Ở \texttt{mgsm\_0164}, đề VI mơ hồ do dịch ghép bằng ``và'' không dấu phẩy (bản EN tách hai câu); \texttt{BF16 Base} đọc đúng (50) còn cả hai bản \texttt{W4A16} đọc theo nghĩa còn lại (54), nên không quy riêng cho lượng tử hóa hay bản dịch. Ở \texttt{xlsum\_0001}, hai bản tóm tắt đều dài gấp 3.4--4.2 lần tham chiếu một câu (33 âm tiết) nên ROUGE-L chỉ đạt 11.56--12.33 dù Judge chấm 4--5/5; bản \texttt{W4A16 + DSpark} mở rộng thành ``Nhiều người dân Mỹ và nhân viên nhập cảnh'' (rộng hơn bài gốc) và nhận điểm trung thực 4/5 so với 5/5 của \texttt{BF16 Base}.

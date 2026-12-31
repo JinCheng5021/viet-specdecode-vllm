@@ -1,0 +1,174 @@
+\section{Phụ lục thực nghiệm và Kiểm định}
+\label{app:extra_figs}
+
+\subsection{Thử nghiệm pilot chế độ sinh và lấy mẫu (\texorpdfstring{$T{=}0.6$}{T=0.6})}
+\label{app:vn_pilot}
+
+Trên 50 câu tách biệt đã lọc trùng (\texttt{pilot\_vigsm8k\_50}, $B{=}1, T{=}0$, \texttt{BF16}), mức trùng lớn nhất so với \texttt{global\_mgsm\_vi\_250} là 0.2086 (Jaccard 4-gram ký tự) và 0.3846 (Jaccard từ). Chuyển từ \texttt{enable\_thinking=false, max\_tokens=1024} sang \texttt{true, max\_tokens=2048} làm Pass@1 tăng từ 86.0\% lên 96.0\% (\texttt{base}) và 92.0\% (cả bốn drafter), cắt cụt tăng từ 0.0\% lên 4.0\%, token trung bình tăng 289.7 $\to$ 695.0 (\texttt{base}) và 288.5 $\to$ 691.2 (drafter), $\tau$ tăng ở ba drafter ẩn (\texttt{EAGLE-3}: $3.09 \to 3.18$; \texttt{DFlash}: $3.24 \to 3.42$; \texttt{DSpark}: $3.51 \to 3.88$) và giảm ở \texttt{Qwen3-0.6B} ($4.49 \to 4.21$). Hình~\ref{fig:step1_tau_alpha} so sánh $\tau$ và $\alpha$ giữa giải mã tham lam và lấy mẫu; hai chế độ giữ mức chênh nhỏ trên cả bốn drafter.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{../../results/figures/step1_tau_alpha_greedy_vs_sampling.pdf}
+\caption{Độ dài chấp nhận ($\tau$) và tỷ lệ chấp nhận ($\alpha$) giữa giải mã tham lam ($T{=}0.0$) và lấy mẫu ($T{=}0.6, p{=}0.95, k{=}0$) ở $B{=}1$ (\texttt{BF16}; $T{=}0.0$ trên tập \texttt{full}, $T{=}0.6$ trên \texttt{sweep64}).}
+\label{fig:step1_tau_alpha}
+\end{figure}
+\FloatBarrier
+
+\subsection{Mở rộng Hệ thống và Profiling GPU}
+\label{app:sys_ext}
+
+Phần này tổng hợp biểu đồ quét độ sâu $K$ (Hình~\ref{fig:step2_bk_crossover}) kèm Bảng~\ref{tab:ksweep_tau_alpha} ghi $\tau, \alpha$ và speedup, khảo sát CUDA Graph và ngữ cảnh dài 1K--16K (Hình~\ref{fig:step2_cg_ctx}), cùng các chỉ số phần cứng GPU từ Nsight Systems (Hình~\ref{fig:nsys_hw_bottleneck}). Tải kiểm chứng $B(K{+}1)$ tăng làm lợi ích suy giảm nhanh ở tóm tắt, tắt CUDA Graph ảnh hưởng mạnh nhất tới drafter tuần tự \texttt{Qwen3-0.6B}, và tại ngữ cảnh 16K thời gian attention chiếm tỷ trọng lớn nhất.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{../../results/figures/step2_bk_crossover.pdf}
+\caption{Khảo sát độ sâu $K \in \{3, 5, 7\}$ và hệ số tăng tốc (theo TPOT) theo tải kiểm chứng $B \times (K{+}1)$ trên \texttt{BF16} (\texttt{sweep64}, $T{=}0$).}
+\label{fig:step2_bk_crossover}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}l c ccc ccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{\textbf{Tóm tắt (\texttt{xlsum\_vi\_sweep64}, $N{=}64$)}} & \multicolumn{3}{c}{\textbf{Toán (\texttt{global\_mgsm\_vi\_sweep64}, $N{=}64$)}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8}
+\textbf{Drafter (\texttt{BF16}, $T{=}0$)} & \textbf{$B$} & \textbf{$K{=}3$} & \textbf{$K{=}5$} & \textbf{$K{=}7$} & \textbf{$K{=}3$} & \textbf{$K{=}5$} & \textbf{$K{=}7$} \\
+\midrule
+\texttt{Qwen3-0.6B} & 1 & 2.55 / 0.52 (1.58$\times$) & 2.98 / 0.40 (1.50$\times$) & 3.18 / 0.31 (1.35$\times$) & 3.15 / 0.72 (2.01$\times$) & 4.08 / 0.62 (2.13$\times$) & 4.74 / 0.53 (2.07$\times$) \\
+\texttt{Qwen3-0.6B} & 8 & 2.53 / 0.51 (1.23$\times$) & 2.96 / 0.39 (1.17$\times$) & 3.17 / 0.31 (1.05$\times$) & 3.15 / 0.72 (1.64$\times$) & 4.02 / 0.60 (1.70$\times$) & 4.70 / 0.53 (1.62$\times$) \\
+\texttt{Qwen3-0.6B} & 32 & 2.54 / 0.51 (0.97$\times$) & 2.96 / 0.39 (0.87$\times$) & 3.13 / 0.30 (0.79$\times$) & 3.13 / 0.71 (1.26$\times$) & 4.01 / 0.60 (1.15$\times$) & 4.62 / 0.52 (1.10$\times$) \\
+\texttt{DSpark} & 16 & 1.68 / 0.23 (1.09$\times$) & 1.80 / 0.16 (1.04$\times$) & 1.90 / 0.13 (1.03$\times$) & 2.81 / 0.60 (1.89$\times$) & 3.44 / 0.49 (2.02$\times$) & 3.86 / 0.41 (2.16$\times$) \\
+\texttt{DSpark} & 32 & 1.67 / 0.22 (0.97$\times$) & 1.78 / 0.16 (0.86$\times$) & 1.90 / 0.13 (0.85$\times$) & 2.80 / 0.60 (1.60$\times$) & 3.45 / 0.49 (1.51$\times$) & 3.81 / 0.40 (1.54$\times$) \\
+\bottomrule
+\end{tabular}
+\caption{Giá trị $\tau$ / $\alpha$ (và speedup theo TPOT trong ngoặc) khi quét độ sâu $K$ trên \texttt{BF16} (\texttt{sweep64}, $T{=}0$).}
+\label{tab:ksweep_tau_alpha}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{../../results/figures/step2_cudagraph_vs_eager.pdf}\\[0.5em]
+\includegraphics[width=0.78\textwidth]{../../results/figures/step2_context_length_1k_16k.pdf}
+\caption{Trên: Full CUDA Graph so với \texttt{--enforce-eager} (\texttt{BF16}, \texttt{sweep64}, $B \in \{1, 8\}, T{=}0$). Dưới: khảo sát ngữ cảnh dài tổng hợp 1K--16K token (\texttt{BF16}, $K$ cố định, \texttt{ignore\_eos=True}, 128 token sinh, 16--24 mẫu, $B \in \{1, 4\}, T{=}0$).}
+\label{fig:step2_cg_ctx}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.73\textwidth]{../../results/figures/nsys_hw_bottleneck.pdf}
+\caption{Chỉ số phần cứng GPU A100 từ Nsight Systems (8 điểm, 40 bước/điểm; 7 điểm ngữ cảnh chuẩn trên \texttt{xlsum\_vi\_sweep64}, điểm 16K trên \texttt{longctx\_xlsum\_16k}): mức dùng DRAM/SM/Tensor Core (trên) và thời gian nhóm kernel GEMM so với Attention (dưới).}
+\label{fig:nsys_hw_bottleneck}
+\end{figure}
+\FloatBarrier
+
+\subsection{Khớp token ba chiều và Kiểm định thống kê}
+\label{app:stats}
+
+Phần này trình bày kết quả khớp token cấp \texttt{vllm\_api} so với mốc nền cùng mức nén (Bảng~\ref{tab:lossless_exact_match}), đối chiếu Seq EM ba chiều trên \texttt{sweep64} (Bảng~\ref{tab:seq_em_3way}) và tổng hợp kiểm định bắt cặp McNemar / Wilcoxon trên tập đầy đủ (Bảng~\ref{tab:stat_tests}). Dù Seq EM ở \texttt{W8A8} bằng 0.00\%, không có câu toán không cắt cụt nào đổi đáp án (0/53), và không cặp kiểm định McNemar hay Wilcoxon nào đạt $p < 0.05$.
+
+\begin{table}[!htbp]
+\centering
+\begin{minipage}[t]{0.56\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Mức nén ($N$)} & \textbf{Tác vụ} & \textbf{Seq EM} & \textbf{Khớp tok.} & \textbf{Lệch tv.} & \textbf{Đổi ĐA} \\
+\midrule
+\texttt{BF16} (300) & \texttt{XL-Sum} & 48.67\% & 77.22\% & 86.0 & --- \\
+\texttt{BF16} (250) & \texttt{G-MGSM} & 14.00\% & 31.12\% & 148.0 & 0/221 \\
+\midrule
+\texttt{W4A16} (64) & \texttt{XL-Sum} & 48.44\% & 76.18\% & 77.0 & --- \\
+\texttt{W4A16} (64) & \texttt{G-MGSM} & 12.50\% & 28.91\% & 162.0 & 2/56 \\
+\midrule
+\texttt{W8A8} (64) & \texttt{XL-Sum} & 0.00\% & 26.04\% & 22.0 & --- \\
+\texttt{W8A8} (64) & \texttt{G-MGSM} & 0.00\% & 10.58\% & 43.0 & 0/53 \\
+\bottomrule
+\end{tabular}
+\caption{Khớp token so với mốc nền cùng mức nén ($B{=}1, T{=}0$, \texttt{vllm\_api}); các drafter trùng nhau 100\%. Lệch tv.: trung vị vị trí lệch đầu tiên; Đổi ĐA: số cặp toán không cắt cụt đổi đáp án.}
+\label{tab:lossless_exact_match}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Tác vụ ($N{=}64$)} & \textbf{B1 so với B8} & \textbf{B1 so với DS} & \textbf{B8 so với DS} \\
+\midrule
+Tóm tắt (\texttt{XL-Sum}) & 57.8\% & 42.2\% & 50.0\% \\
+Toán (\texttt{G-MGSM}) & 17.2\% & 12.5\% & 14.1\% \\
+\bottomrule
+\end{tabular}
+\caption{Đối chiếu Seq EM ba chiều trên \texttt{sweep64} (\texttt{BF16}, $T{=}0$, \texttt{vllm\_api}; DS là \texttt{DSpark} $K{=}7$ ở $B{=}1$).}
+\label{tab:seq_em_3way}
+\end{minipage}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}llrrrp{0.34\textwidth}@{}}
+\toprule
+\textbf{Kiểm định / Tác vụ ($N$)} & \textbf{Cặp so sánh} & \textbf{Thống kê} & \textbf{Cặp lệch} & \textbf{$p$-value} & \textbf{Giao không cắt / CI 95\%} \\
+\midrule
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{BF16+DS} & $b{=}8, c{=}4$ & 12 & 0.3877 & $N{=}221$: 213 vs.\ 213 (0 lệch) \\
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{W8A8+DS} & $b{=}8, c{=}6$ & 14 & 0.7905 & $N{=}222$: 214 vs.\ 214 (0 lệch) \\
+McNemar exact (250) & \texttt{BF16 Base} vs.\ \texttt{W4A16+DS} & $b{=}14, c{=}6$ & 20 & 0.1153 & $N{=}222$: 214 vs.\ 208 (6 câu lệch trong tập giao); 8 câu mất do cắt cụt nằm ngoài tập giao \\
+McNemar exact (250) & \texttt{BF16+DS} vs.\ \texttt{W8A8+DS} & $b{=}5, c{=}7$ & 12 & 0.7744 & $N{=}222$: 213 vs.\ 212 trong tập giao; ngoài tập giao: 4 và 7 câu do cắt cụt \\
+\midrule
+Wilcoxon Judge (300) & \texttt{BF16+DS} $-$ \texttt{BF16 Base} & $\Delta{=}+0.0056$ & 41 ($24+/17-$) & 0.5319 & $[-0.0144;\; +0.0267]$ \\
+Wilcoxon Judge (300) & \texttt{W8A8+DS} $-$ \texttt{BF16 Base} & $\Delta{=}0.0000$ & 61 ($33+/28-$) & 0.9413 & $[-0.0289;\; +0.0300]$ \\
+Wilcoxon Judge (300) & \texttt{W4A16+DS} $-$ \texttt{BF16 Base} & $\Delta{=}-0.0178$ & 66 ($30+/36-$) & 0.2721 & $[-0.0522;\; +0.0167]$ \\
+Wilcoxon Judge (300) & \texttt{W8A8+DS} $-$ \texttt{BF16+DS} & $\Delta{=}-0.0056$ & 59 ($28+/31-$) & 0.5696 & $[-0.0356;\; +0.0233]$ \\
+\bottomrule
+\end{tabular}
+\caption{Tổng hợp kiểm định thống kê bắt cặp trên tập đầy đủ ($B{=}1, T{=}0$). Ở McNemar, $b$ là số câu cấu hình đầu đúng mà cấu hình sau sai, $c$ ngược lại; dòng \texttt{BF16+DS vs.\ W8A8+DS}: 5 câu \texttt{BF16+DS} thắng gồm 1 ngoài cắt cụt (\texttt{mgsm\_0013}) và 4 do \texttt{W8A8} cắt cụt, 7 câu \texttt{W8A8} thắng đều do \texttt{BF16+DS} cắt cụt. Ở Wilcoxon cho LLM Judge (\texttt{gemini-3.5-flash-lite}, thang 1--5), CI bootstrap 95\% dùng 10,000 mẫu (\texttt{seed=42}). Mọi $p \ge 0.05$ không chứng minh tương đương.}
+\label{tab:stat_tests}
+\end{table}
+\FloatBarrier
+
+\subsection{Ngôn ngữ khối \texorpdfstring{\texttt{<think>}}{<think>} trên \texttt{global\_mgsm\_vi\_250}}
+\label{app:think_lang}
+
+Prompt toán (\texttt{configs/prompts/math\_thinking.yaml}) yêu cầu rõ: ``Hãy suy luận cẩn thận và trình bày lời giải cuối cùng rõ ràng hoàn toàn bằng tiếng Việt, tuyệt đối không trộn ngôn ngữ khác.'' Để kiểm tra mức tuân thủ trên CPU từ \texttt{results/raw/*math*.jsonl.gz} ($N{=}250, B{=}1, T{=}0$), chúng tôi dùng quy tắc \emph{heuristic} tách nội dung trong \texttt{<think>...</think>} (hoặc đến cuối chuỗi nếu chạm trần 2,048 token; 0/250 mẫu thiếu \texttt{<think>}) và đếm trên các từ chữ cái \texttt{[A-Za-zÀ-ỹ]+}: $n_{\text{vi}}$ là số từ có dấu đặc trưng tiếng Việt (\texttt{ăâđêôơư} và nguyên âm mang dấu), $n_{\text{en}}$ là số từ thuộc tập từ dừng/lập luận toán tiếng Anh không trùng âm tiếng Việt không dấu (như \texttt{the, is, are, of, for, let, find, total, cost, wait, first, next, and, but, not, so}). Mỗi khối được gắn nhãn \textbf{EN} nếu $n_{\text{en}}/n \ge 0.10$ và $n_{\text{vi}}/n < 0.05$; \textbf{VI} nếu $n_{\text{vi}}/n \ge 0.25$ và $n_{\text{en}}/n < 0.05$; còn lại là \textbf{MIX}. Bảng~\ref{tab:think_lang_audit} trình bày phân bố chi tiết cùng cột kiểm tra chéo \textbf{EN\_dom} ($n_{\text{en}} > n_{\text{vi}}$) và số mẫu có phần trả lời sau \texttt{</think>} không thuần tiếng Việt.
+
+\begin{table}[!htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}l rrr c r r@{}}
+\toprule
+\textbf{Cấu hình ($N{=}250, B{=}1, T{=}0$)} & \textbf{EN} & \textbf{MIX} & \textbf{VI} & \textbf{Chưa đóng (E/V/M)} & \textbf{EN\_dom} & \textbf{Sau \texttt{</think>} $\neq$ VI} \\
+\midrule
+\texttt{BF16 Base} & 168 (67.2\%) & 74 (29.6\%) & 8 (3.2\%) & 19 (4/0/15) & 242 (96.8\%) & 2 \\
+\texttt{BF16 + \{0.6B, E3, DF, DS\}}$^{*}$ & 171 (68.4\%) & 70 (28.0\%) & 9 (3.6\%) & 21 (6/0/15) & 241 (96.4\%) & 2 \\
+\texttt{W8A8 + DSpark} ($K{=}7$) & 162 (64.8\%) & 72 (28.8\%) & 16 (6.4\%) & 19 (5/0/14) & 232 (92.8\%) & 4 \\
+\texttt{W4A16 + DSpark} ($K{=}7$) & 163 (65.2\%) & 79 (31.6\%) & 8 (3.2\%) & 17 (4/0/13) & 242 (96.8\%) & 6 \\
+\bottomrule
+\end{tabular}
+\caption{Phân loại \emph{heuristic} ngôn ngữ khối \texttt{<think>} trên \texttt{global\_mgsm\_vi\_250}. $^{*}$Bốn drafter \texttt{BF16} (\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, \texttt{DFlash}, \texttt{DSpark}) có kết quả trùng nhau do trùng 100\% chuỗi \texttt{output\_token\_ids}. Nhóm \textbf{MIX} dài trung bình 1,210--1,230 token (so với 613--639 ở \textbf{EN} và 420--421 ở \textbf{VI} trên \texttt{BF16}).}
+\label{tab:think_lang_audit}
+\end{table}
+
+Kiểm tra thủ công 20 mẫu lấy ngẫu nhiên đồng đều từ \texttt{BF16 Base} (\texttt{seed=42}) cho kết quả khớp 20/20 về nhãn ưu thế \textbf{EN\_dom}/\textbf{VI\_dom} (18 \textbf{EN\_dom}, 2 \textbf{VI\_dom}) và khớp 20/20 theo quy tắc \textbf{EN}/\textbf{MIX}/\textbf{VI} cho phép trích dẫn ngắn đề bài: 2/12 mẫu \textbf{EN} (\texttt{mgsm\_0008}, \texttt{mgsm\_0063}) chứa khoảng 3\% từ tiếng Việt trích đề, cả 2/2 mẫu \textbf{VI} (\texttt{mgsm\_0023}, \texttt{mgsm\_0029}) đều mở đầu bằng cụm tiếng Anh ``\texttt{Okay, let's see.}'' trước khi lập luận bằng tiếng Việt, và cả 6/6 mẫu \textbf{MIX} (\texttt{mgsm\_0036}, \texttt{mgsm\_0071}, \texttt{mgsm\_0140}, \texttt{mgsm\_0164}, \texttt{mgsm\_0174}, \texttt{mgsm\_0190}) đều suy luận chủ yếu bằng tiếng Anh xen trích dẫn đề tiếng Việt. Trên toàn bộ 94,240 từ chữ cái trong \texttt{<think>} của \texttt{BF16 Base}, từ dừng tiếng Anh chiếm 52.2\% (49,196) so với 7.5\% (7,027) từ có dấu tiếng Việt; riêng 120 ký tự mở đầu của \texttt{<think>} có 238/250 (95.2\%) hoàn toàn bằng tiếng Anh. Phần kết quả sau \texttt{</think>} vẫn giữ tiếng Việt ở 244--248/250 mẫu. Do \emph{heuristic} dựa trên từ dừng và dấu thanh, các tỷ lệ trên chỉ mang tính mô tả ước lượng.
+\FloatBarrier
+
+\subsection{Phân công công việc}
+\label{app:contributions}
+
+Cả năm thành viên đều tham gia xây dựng hệ thống, đánh giá thực nghiệm, chuẩn bị slide và hoàn thiện báo cáo:
+\begin{itemize}
+  \setlength{\itemsep}{1.5pt}
+  \setlength{\parskip}{0pt}
+  \item \textbf{Lê Tiến Thành (Trưởng nhóm, 24022453):} Khởi tạo repo và hợp đồng dữ liệu; tích hợp plugin \texttt{vllm\_\allowbreak deepspec\_\allowbreak eagle3} cho \texttt{vLLM 0.34.0}; kiểm tra khả thi trên A100; vận hành toàn bộ các lượt đo GPU (\texttt{BF16}, \texttt{W4A16}, \texttt{W8A8}, đối chứng EN--VI, ngữ cảnh dài) và 8 cấu hình Nsight Systems; sửa lỗi chéo (\texttt{demo\_app} streaming metrics, lọc \texttt{in\_sweep64}); quản lý nhánh và review merge; bổ sung 300 lượt LLM Judge cho \texttt{BF16+DSpark}, kiểm định thống kê bắt cặp, kiểm kê ngôn ngữ \texttt{<think>}, cập nhật script vẽ hình, đồng bộ hoàn thiện bản ACL tiếng Việt và tiếng Anh, cùng bộ slide tổng hợp 10 phút.
+  \item \textbf{Trần Trung Tín (24022465):} Đóng băng và kiểm tra 5 bộ dữ liệu tiếng Việt cùng bộ prompt chuẩn; xây dựng bộ đánh giá toán tiếng Việt/Anh (\texttt{math\_eval}) và kiểm chứng khớp chuỗi token (\texttt{exact\_match}); đánh giá toàn bộ 250 câu toán, 16 cặp khớp token, đối chứng EN--VI và rà soát lỗi định tính; viết unit/integration test; soạn mục dữ liệu, prompting, chỉ số, kết quả toán/khớp token và các slide ban đầu (1--4).
+  \item \textbf{Lưu Uyên Sơn (24022441):} Xây dựng client benchmark bất đồng bộ, bộ thu metrics Prometheus và script ghép ngữ cảnh dài 1K--16K; viết toàn bộ pipeline xuất 14 biểu đồ và bảng tổng hợp (hiệu quả drafter, batch/$K$/Adaptive, lượng tử hóa, CUDA Graph, ngữ cảnh dài, Nsight Systems, đối chứng EN--VI và đường biên tốc độ--chất lượng); viết test cho benchmark và biểu đồ; soạn mục thiết lập đo đạc, kết quả hệ thống/profiling và các slide ban đầu (5--8).
+  \item \textbf{Trần Đức Quang (24022435):} Kiểm tra metadata mô hình nén (\texttt{quant\_check.py}, 9 checkpoint); phát triển ứng dụng \texttt{demo\_app/} (giao diện streaming, dashboard nạp đủ 14 nhãn hình và bảng CSV/profiling, mock server và test); soạn kịch bản và phụ đề video demo (\texttt{video\_script.md}, \texttt{video\_subtitles.srt}); cập nhật \texttt{README.md}, thiết lập \texttt{acl.sty}/\texttt{acl\_natbib.bst} và chuẩn hóa \texttt{custom.bib}; soạn mục nền tảng/nghiên cứu liên quan và các slide ban đầu (13--16).
+  \item \textbf{Nguyễn Minh Hoàng (24022339):} Xây dựng bộ đo \texttt{ROUGE-vi} cấp âm tiết và pipeline LLM-as-a-Judge (\texttt{gemini-3.5-flash-lite}); chấm đủ 4 cấu hình \texttt{ROUGE-vi} và 900 lượt Judge live (\texttt{BF16 Base}, \texttt{W8A8+DSpark}, \texttt{W4A16+DSpark}); phân tích độ tách từ (\emph{fertility}) và script đối chiếu EN--VI (\texttt{en\_vi\_comparison.py}); viết test tương ứng; soạn kết quả chất lượng tóm tắt, bản nháp thảo luận/kết luận và các slide ban đầu (17--20).
+\end{itemize}
+\FloatBarrier

@@ -61,6 +61,7 @@ def build_pareto_dataframe(
     judge_csv: Path | None = None,
     best_bf16_drafter: str = "dspark",
     best_bf16_k: str = "k7",
+    allow_judge_inheritance: bool = True,
 ) -> pd.DataFrame:
     """Join B=1 T=0 speeds with Math Pass@1, ROUGE-L, and Gemini Judge quality scores."""
     sys_df = pd.read_csv(summary_csv)
@@ -114,7 +115,12 @@ def build_pareto_dataframe(
         is_bf16_spec = quant == "bf16" and drafter == best_bf16_drafter
         pass1 = math_map.get(math_id, math_map.get(bf16_base_math_id, float("nan")) if is_bf16_spec else float("nan"))
         rougel = rouge_map.get(sum_id, rouge_map.get(bf16_base_sum_id, float("nan")) if is_bf16_spec else float("nan"))
-        judge = judge_map.get(sum_id, judge_map.get(bf16_base_sum_id, float("nan")) if is_bf16_spec else float("nan"))
+        judge = judge_map.get(
+            sum_id,
+            judge_map.get(bf16_base_sum_id, float("nan"))
+            if (is_bf16_spec and allow_judge_inheritance)
+            else float("nan"),
+        )
 
         if all(np.isnan(v) for v in (pass1, rougel, judge)):
             continue
@@ -151,6 +157,19 @@ def plot_pareto_frontier(df: pd.DataFrame, out_dir: Path) -> list[Path]:
         xs = df[x_col].to_numpy(dtype=float)
         ys = df[y_col].to_numpy(dtype=float)
         p_mask = compute_pareto_mask(xs, ys)
+        is_judge = y_col == "sum_judge_overall"
+        valid_order = {
+            row_idx: rank
+            for rank, row_idx in enumerate(
+                sorted(
+                    (i for i in range(len(xs)) if not np.isnan(xs[i]) and not np.isnan(ys[i])),
+                    key=lambda i: xs[i],
+                )
+            )
+        }
+
+        if is_judge:
+            ax.axhline(5.0, color="#94A3B8", linestyle=":", linewidth=0.9, zorder=1)
 
         for idx, r in df.iterrows():
             xv, yv = float(r[x_col]), float(r[y_col])
@@ -168,18 +187,49 @@ def plot_pareto_frontier(df: pd.DataFrame, out_dir: Path) -> list[Path]:
                 zorder=4,
                 label=r["label"],
             )
-            y_off = -15 if (r["target_quant"] == "w4a16" or idx % 2 == 0) else 9
-            ax.annotate(
-                r["label"],
-                xy=(xv, yv),
-                xytext=(0, y_off),
-                textcoords="offset points",
-                ha="center",
-                fontsize=7.5,
-                color=color,
-                fontweight="bold" if p_mask[idx] else "normal",
-                bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.78},
-            )
+            if is_judge:
+                rank = valid_order[idx]
+                lbl_text = f"{r['label']}\n({yv:.3f})"
+                if rank % 2 == 0:
+                    ax.annotate(
+                        lbl_text,
+                        xy=(xv, yv),
+                        xytext=(0, -24),
+                        textcoords="offset points",
+                        ha="center",
+                        va="top",
+                        fontsize=7.2,
+                        color=color,
+                        fontweight="bold" if p_mask[idx] else "normal",
+                        arrowprops={"arrowstyle": "-", "color": "#94A3B8", "lw": 0.7},
+                        bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
+                    )
+                else:
+                    ax.annotate(
+                        lbl_text,
+                        xy=(xv, yv),
+                        xytext=(0, 12),
+                        textcoords="offset points",
+                        ha="center",
+                        va="bottom",
+                        fontsize=7.2,
+                        color=color,
+                        fontweight="bold" if p_mask[idx] else "normal",
+                        bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
+                    )
+            else:
+                y_off = -15 if (r["target_quant"] == "w4a16" or idx % 2 == 0) else 9
+                ax.annotate(
+                    r["label"],
+                    xy=(xv, yv),
+                    xytext=(0, y_off),
+                    textcoords="offset points",
+                    ha="center",
+                    fontsize=7.5,
+                    color=color,
+                    fontweight="bold" if p_mask[idx] else "normal",
+                    bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.78},
+                )
 
         # Connect Pareto-optimal frontier points sorted by speed
         p_pts = sorted(
@@ -201,7 +251,25 @@ def plot_pareto_frontier(df: pd.DataFrame, out_dir: Path) -> list[Path]:
         ax.set_title(title)
         ax.set_xlabel(x_lbl)
         ax.set_ylabel(y_lbl)
-        ax.margins(x=0.22, y=0.22)
+        if is_judge:
+            ax.set_ylim(1.0, 5.65)
+            ax.set_yticks([1, 2, 3, 4, 5])
+            ax.margins(x=0.22)
+            valid_ys = ys[~np.isnan(ys)]
+            if valid_ys.size > 0:
+                ax.text(
+                    0.5,
+                    0.12,
+                    f"Full 1–5 rubric scale (ceiling = 5.0)\nMeasured range: [{valid_ys.min():.3f}, {valid_ys.max():.3f}]",
+                    transform=ax.transAxes,
+                    ha="center",
+                    va="center",
+                    fontsize=7.3,
+                    color="#475569",
+                    bbox={"boxstyle": "round,pad=0.35", "fc": "#F8FAFC", "ec": "#CBD5E1", "lw": 0.8},
+                )
+        else:
+            ax.margins(x=0.22, y=0.22)
 
     fig.tight_layout()
     return _save_figure(fig, out_dir, "step3_pareto_frontier")
@@ -260,9 +328,16 @@ def generate_all_pareto_artifacts(
     math_csv: Path | None = None,
     rouge_csv: Path | None = None,
     judge_csv: Path | None = None,
+    allow_judge_inheritance: bool = True,
 ) -> list[Path]:
     """Generate Step 3 Pareto Frontier figure and summary tables."""
-    df = build_pareto_dataframe(summary_csv, math_csv=math_csv, rouge_csv=rouge_csv, judge_csv=judge_csv)
+    df = build_pareto_dataframe(
+        summary_csv,
+        math_csv=math_csv,
+        rouge_csv=rouge_csv,
+        judge_csv=judge_csv,
+        allow_judge_inheritance=allow_judge_inheritance,
+    )
     if df.empty:
         raise ValueError("No valid Speed-Quality points found to plot Pareto Frontier.")
     t_dir = tables_dir or figures_dir
@@ -280,6 +355,11 @@ def main() -> None:
     parser.add_argument("--judge-csv", type=Path, default=Path("results/eval/sum_judge_summary.csv"))
     parser.add_argument("--figures-dir", type=Path, default=Path("results/figures"))
     parser.add_argument("--tables-dir", type=Path, default=Path("analysis/system_plots"))
+    parser.add_argument(
+        "--allow-judge-inheritance",
+        action="store_true",
+        help="Allow BF16+best-drafter to inherit BF16 Base Judge score when unmeasured.",
+    )
     args = parser.parse_args()
 
     created = generate_all_pareto_artifacts(
@@ -289,6 +369,7 @@ def main() -> None:
         math_csv=args.math_csv,
         rouge_csv=args.rouge_csv,
         judge_csv=args.judge_csv,
+        allow_judge_inheritance=args.allow_judge_inheritance,
     )
     for path in created:
         print(f"Generated: {path}")

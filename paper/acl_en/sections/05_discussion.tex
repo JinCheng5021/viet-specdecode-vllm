@@ -1,37 +1,32 @@
-\section{Discussion and Qualitative Error Analysis}
+\section{Discussion and Recommendations}
 \label{sec:discussion}
 
-% Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (ảnh hưởng ngôn ngữ tiếng Việt lên acceptance).
-% Mấy ý chính nên bàn sâu ở đây:
-% - Sai số dấu phẩy động trên GPU vs. khả năng bảo toàn token thực tế.
-% - Gợi ý cấu hình tối ưu nhất nếu mang Qwen3-8B tiếng Việt lên A100-40GB chạy thực tế.
+\begin{table*}[t]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.78}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Scenario (within measured scope)} & \textbf{Configuration} & \textbf{Caveat} \\
+\midrule
+Math, $B{=}1$ & \texttt{W8A8+DSpark}; \texttt{W4A16+DSpark} for lower latency & \texttt{W4A16} drops Pass@1 by 3.2 pts ($p{=}0.115$) \\
+Summarization \texttt{BF16}, $B{=}1$ & \texttt{Qwen3-0.6B} ($K{=}3$) & Measured on \texttt{sweep64} (\texttt{DSpark} $K$ not swept at $B{=}1$) \\
+Math, $B{=}32$ & \texttt{W8A8+DSpark} & Measured throughput 3,453.6~tok/s \\
+Summarization, $B{=}32$ & \texttt{W8A8}, no drafter & Measured throughput 1,393.5~tok/s \\
+\texttt{BF16}, $B \ge 16$ & \texttt{DSpark Adaptive} (\texttt{TRITON\_ATTN}) & Summarization $B{=}32$ is near break-even (1.03$\times$) \\
+Long prompt (\texttt{BF16}, fixed $K$) & Disable drafter from 8K ($B{=}1$), 4K ($B{=}4$) & Synthetic concatenated text (\texttt{ignore\_eos=True}) \\
+\bottomrule
+\end{tabular}
+\caption{Conditional configuration recommendations by scenario (\texttt{Qwen/Qwen3-8B}, 1 \texttt{A100-40GB} GPU).}
+\label{tab:recommendations}
+\end{table*}
 
-\paragraph{Impact of Vietnamese tokenization and task structure on $\tau$.}
-Across both benchmarks, Qwen3-8B preserves compact fertility on Vietnamese
-prose (1.15 on XL-Sum and 1.18 on Global-MGSM) because common Vietnamese
-syllables are mostly represented in vocabulary, whereas numeric and mathematical
-spans suffer heavy fragmentation (fertility 3.17 on XL-Sum and 2.02 on
-Global-MGSM, with 82.30\% and 60.47\% split across multiple tokens).
-Interestingly, task-level predictability dominates subword boundaries: on
-XL-Sum, drafters still achieve substantially lower $\tau$ than on Global-MGSM
-despite high lexical overlap sensitivity ($\rho$ up to 0.749), because
-abstractive paraphrasing introduces higher branching uncertainty than
-step-by-step arithmetic templates ($\rho$ up to 0.512 with response length).
-Within summarization, Vietnamese syllables split into multiple subwords exhibit
-a positive rather than negative association with $\tau$ ($\rho \approx 0.19\text{--}0.24$),
-indicating that once the leading subword of a diacritic syllable is selected,
-drafters accurately anticipate its deterministic continuation.
+\paragraph{Language, tokenization, and qualitative error analysis.}
+Under the \texttt{Qwen3-8B} tokenizer, Vietnamese prose exhibits low per-syllable fertility, yet total input token counts on the 64 paired math problems remain longer than English because syllables are written as space-separated units. Spearman correlations indicate that task-level features (post-hoc extractive density on summarization, and solution length on math for hidden-state drafters) correlate more strongly with $\tau$ than multi-subword splitting rate. However, this analysis is exploratory, establishes no causality, and does not rule out tokenizer effects; the idea that diacritic-bearing syllable tails are easier to predict after the leading subword remains a hypothesis. For math quality, hitting the 2,048-token cap accounts for the largest share of observed failures and explains most of the EN--VI gap on the 64 paired problems. The 6 new non-truncated reasoning errors in \texttt{W4A16 + DSpark} (relative to \texttt{BF16 Base}) comprise omitted quantities (\texttt{mgsm\_0048}, \texttt{mgsm\_0162}, \texttt{mgsm\_0223}), misread problem relations (\texttt{mgsm\_0065}), choosing the alternative parse on an ambiguous Vietnamese translation (\texttt{mgsm\_0164}; not attributed solely to quantization or translation), and an inequality boundary slip (\texttt{mgsm\_0115}); duplicate \texttt{<số>} tags (\texttt{mgsm\_0115}, \texttt{mgsm\_0223} in \texttt{W4A16+DS}; \texttt{mgsm\_0115} in \texttt{BF16 Base}) caused zero parser errors. Furthermore, because 92.8--96.8\% of \texttt{<think>} blocks are English-dominant (Appendix~\ref{app:think_lang}), the math--summarization comparison confounds task with generation language, while the \texttt{MIX} group averages 1,210--1,230 tokens (quoting Vietnamese prompts) and accounts for 13--15 of the 17--21 truncations.
 
-\paragraph{ROUGE vs.\ LLM-as-a-Judge and BF16 preservation.}
-On the BF16 Gold Baseline ($n{=}300$), syllable-level ROUGE F1 scores appear
-modest (ROUGE-1 21.29, ROUGE-2 8.86, ROUGE-L 13.85) because \texttt{XL-Sum}
-references average only 31.3 syllables (single-sentence leads) whereas our
-3--5 sentence summaries average 127.4 syllables ($4.1\times$ longer), penalizing
-precision. Yet \texttt{gemini-3.5-flash-lite} rates the same outputs highly
-(faithfulness 4.83, coverage 4.95, naturalness 4.99; overall 4.92/5, 0\%
-truncation), confirming that ROUGE alone understates zero-shot summary quality
-under length mismatch. Moreover, although BF16 GEMM vs.\ GEMV tie-breaking
-causes 154/300 speculative summaries to diverge from target-only decoding around
-token 85 (while all four drafters remain 100\% token-identical to each other),
-semantic lexical overlap is preserved within noise: \texttt{bf16\_\_dspark}
-achieves ROUGE-1/2/L of 21.25 / 8.80 / 13.86 ($|\Delta| \le 0.06$ vs.\ baseline).
+\paragraph{Summarization evaluation metrics.}
+Low syllable-level ROUGE scores reflect length mismatch (31.3-syllable references vs.\ 122.5--127.4-syllable outputs), content selection, paraphrasing, and n-gram overlap simultaneously; hence a slightly higher ROUGE-L for \texttt{W8A8 + DSpark} accompanied by shorter outputs should not be interpreted as higher accuracy than \texttt{BF16}. Conversely, \emph{pointwise} LLM-as-a-Judge evaluation with a lightweight model exhibits a ceiling effect near 5.0 and low discriminative power. Future work should combine position-swapped \emph{pairwise} comparisons with native human annotators.
+
+\paragraph{Conditional configuration recommendations.}
+Table~\ref{tab:recommendations} summarizes recommended configurations per scenario (applicable strictly within the measured scope: \texttt{Qwen/Qwen3-8B}, 1 \texttt{A100-40GB} GPU, and the workloads tested here).

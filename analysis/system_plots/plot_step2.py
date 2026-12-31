@@ -366,7 +366,7 @@ def plot_triton_fixed_vs_adaptive(df: pd.DataFrame, out_dir: Path) -> list[Path]
 
     batches = [1, 2, 4, 8, 16, 32]
     x_pos = np.arange(len(batches))
-    fig, axes = plt.subplots(2, 2, figsize=(11.5, 6.4), sharex=True)
+    fig, axes = plt.subplots(2, 2, figsize=(8.4, 4.35), sharex=True)
 
     for col_idx, task in enumerate(["sum", "math"]):
         tdf = sub[sub["task"] == task]
@@ -393,27 +393,38 @@ def plot_triton_fixed_vs_adaptive(df: pd.DataFrame, out_dir: Path) -> list[Path]
                     ax_spd.annotate(
                         f"{ys:.2f}×",
                         xy=(xi, ys),
-                        xytext=(0, 7 if above else -13),
+                        xytext=(0, 7 if above else -15),
                         textcoords="offset points",
                         ha="center",
-                        fontsize=7.5,
+                        fontsize=10.0,
                         color=color,
                     )
 
-        ax_tpot.set_title(TASK_LABELS[task])
+        ax_tpot.set_title(TASK_LABELS[task], fontsize=11.8)
         if col_idx == 0:
-            ax_tpot.set_ylabel("TPOT (ms / token) ↓")
-            ax_spd.set_ylabel("Speedup vs. BF16 Base (×) ↑")
+            ax_tpot.set_ylabel("TPOT (ms/tok) ↓", fontsize=11.0)
+            ax_spd.set_ylabel("Speedup (×) ↑", fontsize=11.0)
+        ax_tpot.tick_params(labelsize=10.5)
+        ax_spd.tick_params(labelsize=10.5)
         ax_spd.axhline(1.0, color="#666666", linestyle=":", linewidth=1.2)
+        ax_spd.set_xlim(-0.45, len(batches) - 0.55)
         ax_spd.set_xticks(x_pos)
-        ax_spd.set_xticklabels([str(b) for b in batches])
-        ax_spd.set_xlabel("Concurrent Batch Size (B)")
-        ax_spd.margins(y=0.20)
-        ax_tpot.margins(y=0.14)
+        ax_spd.set_xticklabels([str(b) for b in batches], fontsize=10.5)
+        ax_spd.set_xlabel("Concurrent Batch Size (B)", fontsize=11.0)
+        ax_spd.margins(y=0.26)
+        ax_tpot.margins(y=0.16)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 1.02))
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        ncol=2,
+        frameon=False,
+        fontsize=10.5,
+        bbox_to_anchor=(0.5, 1.03),
+    )
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
     return _save_figure(fig, out_dir, "step2_triton_fixed_vs_adaptive")
 
 

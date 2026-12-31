@@ -1,32 +1,32 @@
-\section{Thảo luận và Phân tích lỗi định tính}
+\section{Thảo luận và Khuyến nghị}
 \label{sec:discussion}
 
-% Tín (phân tích lỗi Toán giữa BF16/W4A16/W8A8) & Hoàng (phân tích tiếng Việt) dịch phần này từ bản tiếng Anh.
+\begin{table*}[t]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.78}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Tình huống (đúng phạm vi đã đo)} & \textbf{Cấu hình} & \textbf{Lưu ý} \\
+\midrule
+Toán, $B{=}1$ & \texttt{W8A8+DSpark}; \texttt{W4A16+DSpark} nếu ưu tiên tốc độ & \texttt{W4A16} giảm Pass@1 3.2 điểm ($p{=}0.115$) \\
+Tóm tắt \texttt{BF16}, $B{=}1$ & \texttt{Qwen3-0.6B} ($K{=}3$) & Đo trên \texttt{sweep64} (\texttt{DSpark} chưa quét $K$ ở $B{=}1$) \\
+Toán, $B{=}32$ & \texttt{W8A8+DSpark} & Thông lượng đo 3,453.6~tok/s \\
+Tóm tắt, $B{=}32$ & \texttt{W8A8}, không drafter & Thông lượng đo 1,393.5~tok/s \\
+\texttt{BF16}, $B \ge 16$ & \texttt{DSpark Adaptive} (\texttt{TRITON\_ATTN}) & Tóm tắt $B{=}32$ chỉ xấp xỉ hòa vốn (1.03$\times$) \\
+Prompt dài (\texttt{BF16}, $K$ cố định) & Tắt drafter từ 8K ($B{=}1$), 4K ($B{=}4$) & Dữ liệu ghép tổng hợp (\texttt{ignore\_eos=True}) \\
+\bottomrule
+\end{tabular}
+\caption{Khuyến nghị cấu hình theo tình huống (\texttt{Qwen/Qwen3-8B}, 1 GPU \texttt{A100-40GB}).}
+\label{tab:recommendations}
+\end{table*}
 
-\paragraph{Ảnh hưởng của tách từ tiếng Việt và cấu trúc tác vụ lên $\tau$.}
-Trên cả hai bộ dữ liệu, Qwen3-8B giữ mức fertility thấp trên lời văn tiếng
-Việt (1,15 trên XL-Sum và 1,18 trên Global-MGSM) do phần lớn âm tiết phổ biến
-đã nằm trong từ điển, trong khi cụm số và biểu thức bị phân mảnh mạnh
-(fertility 3,17 trên XL-Sum và 2,02 trên Global-MGSM, với 82,30\% và 60,47\%
-bị tách thành nhiều token). Tuy nhiên, mức độ bất định ở cấp độ tác vụ mới là
-yếu tố chi phối $\tau$: trên XL-Sum, các drafter đạt $\tau$ thấp hơn đáng kể
-so với Global-MGSM dù nhạy mạnh với mức kế thừa cụm từ bài gốc ($\rho$ tới
-0,749), do diễn đạt lại khi tóm tắt có nhiều nhánh lựa chọn hơn khung dẫn giải
-toán học từng bước ($\rho$ tới 0,512 theo độ dài lời giải). Đáng chú ý, ngay
-trong tác vụ tóm tắt, các âm tiết tiếng Việt bị tách đa subword lại tương quan
-thuận với $\tau$ ($\rho \approx 0,19\text{--}0,24$), cho thấy khi token đầu của
-âm tiết mang dấu đã được chốt, drafter đoán rất chính xác phần tiếp nối có tính
-tất định cao.
+\paragraph{Ngôn ngữ, tách từ và phân tích lỗi định tính.}
+Dưới tokenizer \texttt{Qwen3-8B}, lời văn tiếng Việt có fertility theo từng âm tiết thấp nhưng tổng số token đầu vào trên 64 cặp toán vẫn dài hơn tiếng Anh do chữ viết tách rời âm tiết đơn. Tương quan Spearman cho thấy các đặc trưng gắn với tác vụ (mật độ trích xuất hậu kiểm ở tóm tắt và độ dài lời giải ở toán với nhóm drafter ẩn) có liên hệ rõ hơn so với tỷ lệ tách đa subword. Tuy nhiên, đây mới là phân tích khám phá, chưa xác lập quan hệ nhân quả và chưa đủ để bác bỏ vai trò của tokenizer; nhận xét rằng phần đuôi âm tiết mang dấu dễ đoán hơn sau token đầu vẫn chỉ là giả thuyết khả dĩ. Về chất lượng giải toán, cắt cụt ở giới hạn 2,048 token chiếm tỷ trọng lớn nhất trong các lỗi quan sát được và lý giải phần lớn khoảng cách giữa EN và VI trên 64 cặp đối chứng. Riêng 6 ca sai lập luận không cắt cụt mới ở \texttt{W4A16 + DSpark} (so với \texttt{BF16 Base}) gồm bỏ sót đại lượng (\texttt{mgsm\_0048}, \texttt{mgsm\_0162}, \texttt{mgsm\_0223}), diễn giải sai quan hệ đề (\texttt{mgsm\_0065}), chọn nghĩa khác trên đề VI mơ hồ do dịch (\texttt{mgsm\_0164}; không quy riêng cho lượng tử hóa hay bản dịch) và trượt biên bất đẳng thức (\texttt{mgsm\_0115}); hiện tượng in dư thẻ \texttt{<số>} (\texttt{mgsm\_0115}, \texttt{mgsm\_0223} của \texttt{W4A16+DS}; \texttt{mgsm\_0115} của \texttt{BF16 Base}) không gây lỗi parser (0 lỗi). Ngoài ra, do 92.8--96.8\% khối \texttt{<think>} ưu thế tiếng Anh (Phụ lục~\ref{app:think_lang}), so sánh toán--tóm tắt trộn tác vụ với ngôn ngữ sinh, còn nhóm \texttt{MIX} trích đề VI dài trung bình 1,210--1,230 token và chiếm 13--15 trên 17--21 ca cắt cụt.
 
-\paragraph{Đối chiếu ROUGE với LLM-as-a-Judge và bảo toàn BF16.}
-Trên mốc chuẩn BF16 ($n{=}300$), điểm ROUGE âm tiết ở mức khiêm tốn (ROUGE-1
-21,29; ROUGE-2 8,86; ROUGE-L 13,85) do bản tham chiếu \texttt{XL-Sum} chỉ dài
-trung bình 31,3 âm tiết (1 câu ngắn) trong khi bản tóm tắt 3--5 câu dài trung
-bình 127,4 âm tiết (gấp 4,1 lần), làm giảm precision. Tuy nhiên, giám khảo
-\texttt{gemini-3.5-flash-lite} chấm cùng tập đầu ra rất cao (độ trung thực
-4,83; bao phủ 4,95; tự nhiên 4,99; tổng hợp 4,92/5; 0\% cắt cụt), cho thấy
-ROUGE đơn thuần đánh giá thấp bản tóm tắt zero-shot khi lệch độ dài. Bên cạnh
-đó, dù sai số dấu phẩy động BF16 làm 154/300 bản tóm tắt suy đoán rẽ nhánh nhẹ
-quanh vị trí token 85 (trong khi cả 4 drafter trùng nhau 100\%), chất lượng
-ROUGE vẫn được bảo toàn tuyệt đối: \texttt{bf16\_\_dspark} đạt 21,25 / 8,80 /
-13,86 ($|\Delta| \le 0,06$ so với mốc chuẩn).
+\paragraph{Chỉ số đánh giá tóm tắt.}
+Điểm ROUGE cấp âm tiết thấp chịu tác động đồng thời bởi chênh lệch độ dài (tham chiếu 31.3 âm tiết so với 122.5--127.4 âm tiết mô hình sinh), lựa chọn nội dung, diễn đạt lại và mức trùng n-gram; vì vậy ROUGE-L nhỉnh hơn ở \texttt{W8A8 + DSpark} đi kèm đầu ra ngắn hơn không được diễn giải là mô hình nén chính xác hơn \texttt{BF16}. Ở chiều ngược lại, đánh giá LLM-as-a-Judge \emph{pointwise} bằng một mô hình nhẹ bị hiệu ứng trần sát 5.0 nên có độ phân biệt thấp. Các nghiên cứu tiếp theo nên kết hợp so sánh cặp (\emph{pairwise}) có đảo vị trí và người chấm bản ngữ.
+
+\paragraph{Khuyến nghị cấu hình có điều kiện.}
+Bảng~\ref{tab:recommendations} tóm tắt cấu hình khuyến nghị theo từng tình huống (chỉ áp dụng trong phạm vi đã đo: \texttt{Qwen/Qwen3-8B}, 1 GPU \texttt{A100-40GB} và các workload của bài).

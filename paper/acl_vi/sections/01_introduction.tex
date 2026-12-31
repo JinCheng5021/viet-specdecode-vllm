@@ -1,5 +1,26 @@
 \section{Giới thiệu}
 \label{sec:introduction}
 
-% Thành / Hoàng / Quang dịch phần này từ bản tiếng Anh sau khi nhóm chốt xong Bước 1--3.
-% Ý chính: nút cổ chai memory-bound, đặc thù phân mảnh subword tiếng Việt, và 3 đóng góp chính.
+Trong suy luận Mô hình Ngôn ngữ Lớn (LLM) theo cơ chế tự hồi quy, pha giải mã (\emph{decode}) ở kích thước lô nhỏ thường bị giới hạn bởi băng thông bộ nhớ (\emph{memory-bound}, tức thời gian bị chi phối bởi việc đọc dữ liệu từ bộ nhớ hơn là tính toán), vì mỗi token sinh ra đều cần đọc lại phần lớn trọng số từ HBM. Giải mã suy đoán (\emph{Speculative Decoding}) \citep{leviathan2023fast,chen2023accelerating} giảm chi phí này bằng cách để một bộ đoán nhẹ (\emph{drafter}) đề xuất $K$ token và để mô hình đích (\emph{target model}) kiểm chứng song song $K{+}1$ vị trí trong một lượt chạy xuôi. Các hướng tiếp theo như EAGLE-3 \citep{li2025eagle3}, DFlash \citep{chen2026dflash} và DSpark \citep{cheng2026dspark} lần lượt khai thác trạng thái ẩn đa tầng, sinh song song theo khối và kiểm chứng thích nghi (\emph{Adaptive Verification}, tức dựa trên độ tự tin của drafter để chọn số token nháp đem kiểm chứng), song phần lớn kết quả mới được đánh giá trên tiếng Anh.
+
+Với tiếng Việt, đặc điểm viết rời theo từng âm tiết đơn mang dấu thanh khiến cùng một đề toán cần thêm khoảng 30--34\% token dưới tokenizer BPE của \texttt{Qwen3} \citep{yang2025qwen3} so với tiếng Anh. Đồng thời, hai tác vụ tóm tắt tin tức (\texttt{XL-Sum} \citep{hasan2021xlsum}) và giải toán nhiều bước (\texttt{Global-MGSM}, mở rộng đa ngữ từ MGSM \citep{shi2022mgsm}) có cấu trúc đầu ra khác biệt rõ rệt: đoạn tóm tắt ngắn với nhiều cách diễn đạt lại, đối lập với chuỗi suy luận dài theo mẫu lập luận tuần tự. Do đó, các khuyến nghị từ thực nghiệm tiếng Anh chưa chắc giữ nguyên trên tiếng Việt.
+
+Nghiên cứu này đánh giá giải mã suy đoán tiếng Việt trên \texttt{Qwen/Qwen3-8B} với \texttt{vLLM 0.34.0} nhằm trả lời ba câu hỏi nghiên cứu:
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{1.5pt}
+  \item RQ1 (Hiệu quả drafter): Bốn checkpoint drafter đạt độ trễ, tốc độ và độ dài chấp nhận trung bình $\tau$ như thế nào trên hai tác vụ tiếng Việt, và thứ hạng có đổi khi đối chiếu với tiếng Anh?
+  \item RQ2 (Giới hạn hệ thống): Lợi ích tăng tốc thay đổi ra sao theo kích thước lô ($B \in [1, 32]$), độ sâu $K$/\emph{Adaptive Verification}, lượng tử hóa mô hình đích (\texttt{BF16}, \texttt{W4A16}, \texttt{W8A8}), CUDA Graph (cơ chế ghi sẵn chuỗi thao tác GPU để phát lại, giảm chi phí CPU khi khởi chạy từng kernel) và độ dài ngữ cảnh đến 16K?
+  \item RQ3 (Chất lượng và bảo toàn): Khi kết hợp drafter và lượng tử hóa, đầu ra tiếng Việt được bảo toàn đến mức nào và có suy giảm chất lượng có ý nghĩa thống kê hay không?
+\end{itemize}
+
+Ba đóng góp chính của báo cáo là:
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{1.5pt}
+  \item Đánh giá so sánh bốn checkpoint drafter trên dữ liệu tiếng Việt đóng băng kèm đối chứng toán Anh--Việt, phân tích tokenizer/tương quan khám phá và tích hợp EAGLE-3 của DeepSpec vào \texttt{vLLM 0.34.0} qua plugin \texttt{vllm\_deepspec\_eagle3}.
+  \item Khảo sát năm trục cấu hình hệ thống (gồm đối chiếu cặp \emph{Adaptive Verification} trên \texttt{TRITON\_ATTN}) và phân rã thời gian từng bước cùng mức dùng tài nguyên GPU tại 8 cấu hình bằng Nsight Systems.
+  \item Phân tích bảo toàn token, tách riêng ảnh hưởng lượng tử hóa khỏi drafter và lỗi cắt cụt khỏi lỗi suy luận, đồng thời đánh giá chất lượng bằng kiểm định McNemar, ROUGE cấp âm tiết và LLM-as-a-Judge ẩn danh kèm lưu ý phương pháp luận.
+\end{itemize}

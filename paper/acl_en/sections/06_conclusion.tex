@@ -1,43 +1,34 @@
-\section{Conclusion and Limitations}
+\section{Limitations and Conclusion}
 \label{sec:conclusion}
 
-% Hoàng & Quang chốt phần Kết luận ở đây. Nhớ căn lại hình/bảng sao cho tổng bài tối đa 10 trang ACL.
-
-We present a systematic evaluation of four speculative drafter generations and
-five serving optimization axes for Vietnamese abstractive summarization
-(\texttt{XL-Sum}) and multi-step mathematical reasoning (\texttt{Global-MGSM})
-on \texttt{Qwen/Qwen3-8B} served via vLLM on an NVIDIA A100-40GB GPU.
-Across tasks, generation predictability governs speculative gains: on Step~1
-($B{=}1, T{=}0$), \texttt{DSpark} ($K{=}7$) achieves $2.98\times$ speedup on
-math ($\tau{=}3.80$) and $1.48\times$ on summarization ($\tau{=}1.94$), where
-request-level $\tau$ correlates strongly with extractive density
-($\rho \in [0.611, 0.749]$) on summarization and with reasoning length
-($\rho \in [0.467, 0.512]$) on math. Paired English--Vietnamese evaluation on
-\texttt{MGSM-64} further shows that Vietnamese incurs 34.1\% more input tokens
-and $3.4\times$ higher CoT word fragmentation, reducing hidden-state drafter
-acceptance length by ${\sim}0.4$ tokens compared with English.
-
-At the systems level, batching shifts verification toward compute saturation,
-causing fixed-depth speculative decoding to fall below $1.0\times$ speedup at
-$B{=}32$ on low-$\tau$ summarization; \texttt{DSpark} Adaptive Verification
-over \texttt{TRITON\_ATTN} restores speedups across all batch sizes ($1.03\times$
-on summarization and $1.74\times$ on math at $B{=}32$). Combining quantization
-with \texttt{DSpark} reveals a sharp task-dependent speed--quality Pareto
-frontier provided \texttt{lm\_head} and drafters stay in \texttt{BF16}:
-\texttt{W4A16 + DSpark} delivers the fastest single-request latency
-($2.36\times$ speedup at 177.0~tok/s on summarization with only $-0.09$ ROUGE-L
-and $-0.018$ Gemini Judge drop, and $4.96\times$ on math at 85.60\% Pass@1),
-whereas \texttt{W8A8 + DSpark} achieves the strongest balanced accuracy and
-high-batch throughput (88.00\% math Pass@1 with zero non-truncated regressions,
-3,453.6~tok/s at $B{=}32$, 21.55 ROUGE-1, and an identical 4.921/5 Gemini Judge
-score on summarization).
-% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
-
 \paragraph{Limitations.}
-Our experiments evaluate a single 8B target family (\texttt{Qwen/Qwen3-8B}) on
-one GPU architecture (A100-PCIE-40GB, SM80), and our quality suite uses
-single-judge scoring (\texttt{gemini-3.5-flash-lite}) alongside syllable ROUGE
-on 300-article news summaries where \texttt{BF16} reference outputs already
-approach the 1--5 rubric ceiling (4.921/5). Extending our framework to larger
-MoE targets, multi-GPU tensor parallelism, and human evaluation on longer
-documents remains future work.
+Nine main limitations constrain our findings:
+{\setlength{\leftmargini}{1.2em}%
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{0.5pt}
+  \setlength{\parsep}{0pt}
+  \item Experiments cover only one 8B model family (\texttt{Qwen/Qwen3-8B}) on a single \texttt{A100-\allowbreak PCIE-\allowbreak 40GB} GPU.
+  \item Most configurations were measured in a single fixed-order run without repeated standard deviations (3 repeats were run on only one $B{=}32$ configuration).
+  \item The four drafter checkpoints differ in default $K$ and training data; \texttt{DSpark} was not swept for $K$ at $B{=}1$; EAGLE-3 in \texttt{vLLM 0.34.0} runs only \emph{linear chain drafting} (without \emph{dynamic tree drafting}).
+  \item No English summarization control is included; the EN--VI math control does not separate language from translation artifacts and contains an ambiguous Vietnamese translation (\texttt{mgsm\_0164}).
+  \item The 1K--16K long-context sets consist of synthetic concatenated articles (\texttt{ignore\_\allowbreak eos=True}, 128 generated tokens, 16--24 samples).
+  \item Quality was evaluated only at $B{=}1$; the factor-isolation matrix has only 64 items (high variance), and 250 math problems lack statistical power to establish equivalence.
+  \item Summarization quality relies on a single lightweight LLM Judge scoring \emph{pointwise} with a ceiling effect near 5.0 and no human validation.
+  \item The four Judge configurations ran across three separate date batches (Dec~16, Dec~25--26, Dec~28, 2026), so backend API changes between batches cannot be ruled out.
+  \item Despite math prompts requesting Vietnamese, \texttt{Qwen3-8B} does not comply inside \texttt{<think>}: 92.8--96.8\% of solutions contain more English stopwords than diacritic-bearing Vietnamese words (Appendix~\ref{app:think_lang}), confounding task with generation language and leaving the EN--VI control varying mainly prompt language.
+\end{enumerate}}
+
+\paragraph{Conclusion.}
+We evaluated four drafter checkpoints and five system-optimization axes for Vietnamese summarization and mathematical reasoning on \texttt{Qwen/Qwen3-8B} (\texttt{vLLM 0.34.0}):
+{\setlength{\leftmargini}{1.1em}%
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{0.5pt}
+  \setlength{\parsep}{0pt}
+  \item \textbf{RQ1:} On \texttt{BF16} ($B{=}1$), \texttt{DSpark} is fastest on math (2.98$\times$), while on summarization \texttt{Qwen3-0.6B} ($K{=}5$, 1.49$\times$) and \texttt{DSpark} ($K{=}7$, 1.48$\times$) are nearly tied; however, the math--summarization gap is confounded with generation language because 92.8--96.8\% of math \texttt{<think>} blocks are English-dominant. Across 64 paired EN--VI math items, $\tau$ drops roughly 10\% for \texttt{EAGLE-3}/\texttt{DSpark} and roughly 1\% for \texttt{Qwen3-0.6B} (shifting their ranking from 2.35$\times$ vs.\ 2.15$\times$ to 2.07$\times$ vs.\ 2.13$\times$); because the control mainly varies prompt language, the hypothesis of insufficient Vietnamese drafter data is not directly supported.
+  \item \textbf{RQ2:} Speedups narrow with larger batch sizes, target quantization, or longer contexts; on summarization at $B{=}32$ or 16K context, fixed-depth drafters run slower than using no drafter. Nsight Systems links these losses to sequential draft overhead, Tensor Core utilization, and growing attention latency.
+  \item \textbf{RQ3:} No statistically significant quality degradation is observed (McNemar $p \ge 0.11$; Wilcoxon $p \ge 0.27$). On 64 factor-isolation samples, Pass@1 drops for both \texttt{W8A8} and \texttt{W4A16} appear even without a drafter (the small subset has high variance and is used only to separate factors; on 250 problems, \texttt{W8A8+DSpark} drops 0.8 percentage points and \texttt{W4A16+DSpark} drops 3.2 percentage points).
+\end{itemize}}

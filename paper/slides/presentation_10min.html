@@ -1,0 +1,1890 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đánh giá Drafter và Tối ưu Speculative Decoding cho tiếng Việt trên Qwen3-8B</title>
+<style>
+  :root {
+    --navy: #183153;
+    --navy-soft: #EBF0F6;
+    --teal: #0F766E;
+    --teal-soft: #E6F4F1;
+    --rust: #B45309;
+    --rust-soft: #FDF3E7;
+    --slate: #475569;
+    --slate-soft: #F1F5F9;
+    --ink: #1F2937;
+    --muted: #64748B;
+    --bg: #FFFFFF;
+    --surface: #F6F8FA;
+    --border: #DCE3EC;
+    --line: #E2E8F0;
+    --stage: #1E242B;
+    --sans: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    --mono: "Consolas", ui-monospace, "Cascadia Mono", "Courier New", monospace;
+    --slide-w: 1280px;
+    --slide-h: 720px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--stage);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .deck-viewport {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .deck-stage {
+    position: relative;
+    width: var(--slide-w);
+    height: var(--slide-h);
+    transform-origin: center center;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* Slide base */
+  .slide {
+    position: absolute;
+    inset: 0;
+    width: var(--slide-w);
+    height: var(--slide-h);
+    background: var(--bg);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    --accent: var(--navy);
+    --accent-soft: var(--navy-soft);
+    --accent-border: #B8C9DE;
+  }
+  .slide.active { display: flex; }
+
+  .slide[data-accent="teal"] { --accent: var(--teal); --accent-soft: var(--teal-soft); --accent-border: #A7D8D3; }
+  .slide[data-accent="rust"] { --accent: var(--rust); --accent-soft: var(--rust-soft); --accent-border: #E7C49F; }
+  .slide[data-accent="slate"] { --accent: var(--slate); --accent-soft: var(--slate-soft); --accent-border: #CBD5E1; }
+
+  .slide::before {
+    content: "";
+    display: block;
+    flex: 0 0 4px;
+    width: 100%;
+    background: var(--accent);
+  }
+
+  /* Slide header */
+  .slide-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 20px 44px 12px 44px;
+    border-bottom: 1px solid var(--line);
+  }
+  .slide-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: var(--navy);
+  }
+  .section-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  /* Slide body */
+  .slide-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 18px 44px 14px 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+
+  /* Slide footer */
+  .slide-footer {
+    flex: 0 0 34px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 44px;
+    border-top: 1px solid var(--line);
+    background: #FAFBFC;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .slide-footer .ft-left { text-align: left; }
+  .slide-footer .ft-mid { text-align: center; }
+  .slide-footer .ft-right { text-align: right; font-weight: 600; color: var(--navy); }
+
+  /* Cover slide */
+  .slide.cover::before { display: none; }
+  .cover-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 54px 68px 44px 68px;
+  }
+  .cover-head {
+    border-left: 5px solid var(--navy);
+    padding: 4px 0 6px 26px;
+  }
+  .cover-kicker {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--teal);
+    margin-bottom: 12px;
+  }
+  .cover-title {
+    margin: 0 0 12px 0;
+    font-size: 37px;
+    font-weight: 700;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    color: var(--navy);
+    max-width: 980px;
+  }
+  .cover-subtitle {
+    margin: 0;
+    font-size: 16.5px;
+    color: var(--slate);
+    line-height: 1.45;
+  }
+  .cover-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 18px 0 8px 0;
+  }
+  .cover-meta {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+    color: var(--slate);
+  }
+  .cover-authors { line-height: 1.55; }
+  .cover-authors strong { color: var(--navy); }
+  .cover-timing {
+    text-align: right;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.55;
+    white-space: nowrap;
+  }
+
+  /* Typography & inline helpers */
+  p { margin: 0; line-height: 1.48; }
+  ul, ol { margin: 0; padding-left: 18px; }
+  li { line-height: 1.44; margin-bottom: 6px; }
+  li:last-child { margin-bottom: 0; }
+  code, .mono {
+    font-family: var(--mono);
+    font-size: 0.91em;
+    background: #EEF2F6;
+    color: #16304F;
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+  .num-warn { color: var(--rust); font-weight: 700; }
+  .num-good { color: var(--teal); font-weight: 700; }
+  .num-navy { color: var(--navy); font-weight: 700; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .xs { font-size: 12px; }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 15px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.left-navy { border-left: 3.5px solid var(--navy); }
+  .card.left-teal { border-left: 3.5px solid var(--teal); }
+  .card.left-rust { border-left: 3.5px solid var(--rust); }
+  .card.top-navy { border-top: 3.5px solid var(--navy); }
+  .card.top-teal { border-top: 3.5px solid var(--teal); }
+  .card.top-rust { border-top: 3.5px solid var(--rust); }
+  .card.white { background: #FFFFFF; }
+  .card-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--navy);
+    line-height: 1.3;
+  }
+  .card.left-teal .card-title, .card.top-teal .card-title { color: var(--teal); }
+  .card.left-rust .card-title, .card.top-rust .card-title { color: var(--rust); }
+  .card-body { font-size: 13.6px; line-height: 1.46; }
+  .card-body.compact { font-size: 13px; line-height: 1.42; }
+  .card-body.xs { font-size: 12.2px; line-height: 1.4; }
+  /* Larger text for sparse explanatory cards on Slides 3-8 */
+  .slide.large-cards .card-title { font-size: 16px; }
+  .slide.large-cards .card-body { font-size: 15.5px; line-height: 1.48; }
+  .slide.large-cards .card-body.compact { font-size: 15.5px; line-height: 1.48; }
+  .slide.large-cards .card-body.xs { font-size: 14.2px; line-height: 1.46; }
+  .slide.large-cards .card > p.xs { font-size: 13.8px; line-height: 1.46; }
+  .card-foot {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 11.8px;
+    color: var(--muted);
+  }
+  .divider {
+    height: 1px;
+    background: var(--line);
+    margin: 4px 0;
+  }
+
+  /* Summary bar */
+  .strip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 11px 18px;
+    font-size: 13.2px;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .strip.centered { text-align: center; }
+
+  /* Grid helpers */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .grid-3-stretch {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .grid-asym-fig {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 63% 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+  .grid-demo {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 47% 1fr;
+    gap: 22px;
+    align-items: stretch;
+  }
+  .grid-appendix-4 {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 58% 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* Figures */
+  .fig-frame {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+  .fig-frame img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+  }
+  .fig-top {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    overflow: hidden;
+  }
+  .fig-top img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+  }
+  .side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    justify-content: center;
+  }
+
+  /* Slide 18 stacked rows */
+  .stack-rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    gap: 12px;
+  }
+  .fig-row {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow: hidden;
+  }
+  .fig-row-box {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #FFFFFF;
+    padding: 5px 10px;
+    overflow: hidden;
+  }
+  .fig-row-box img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .fig-caption {
+    flex: 0 0 auto;
+    font-size: 12.2px;
+    line-height: 1.35;
+    color: var(--slate);
+    text-align: center;
+  }
+
+  /* Booktabs academic tables */
+  table.booktabs {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.2px;
+    border-top: 2px solid var(--navy);
+    border-bottom: 2px solid var(--navy);
+  }
+  table.booktabs.compact { font-size: 12.2px; }
+  table.booktabs.xs { font-size: 11.7px; }
+  table.booktabs thead th {
+    text-align: left;
+    font-weight: 700;
+    color: var(--navy);
+    background: #F4F7FA;
+    padding: 9px 10px;
+    border-bottom: 1.2px solid var(--navy);
+    white-space: nowrap;
+  }
+  table.booktabs.compact thead th { padding: 7px 8px; }
+  table.booktabs.xs thead th { padding: 6px 7px; }
+  table.booktabs tbody td {
+    padding: 8.5px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    line-height: 1.38;
+  }
+  table.booktabs.compact tbody td { padding: 6.5px 8px; }
+  table.booktabs.xs tbody td { padding: 5.5px 7px; }
+  table.booktabs tbody tr:last-child td { border-bottom: none; }
+  table.booktabs tbody tr.group-sep td { border-top: 1px solid #B8C4D4; }
+  table.booktabs th.num, table.booktabs td.num { text-align: center; white-space: nowrap; }
+  table.booktabs th.r, table.booktabs td.r { text-align: right; white-space: nowrap; }
+  table.booktabs td.wrap-cell { white-space: normal; }
+  table.booktabs tr.highlight-row td { background: #F0F7F5; }
+
+  /* Demo live mockup (Slide 14) */
+  .demo-mock {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #FFFFFF;
+    overflow: hidden;
+  }
+  .demo-mock-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 14px;
+    background: #F4F7FA;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--navy);
+    font-weight: 600;
+  }
+  .demo-mock-cols {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 14px;
+    background: #FAFBFD;
+  }
+  .demo-col {
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #FFFFFF;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .demo-col.spec { border-color: #99CFC9; background: #F9FDFC; }
+  .demo-col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--navy);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .demo-col.spec .demo-col-head { color: var(--teal); }
+  .metric-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .metric-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 8px 10px;
+  }
+  .demo-col.spec .metric-box { background: #FFFFFF; border-color: #CBE5E1; }
+  .metric-label { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .metric-val { font-size: 18px; font-weight: 700; color: var(--navy); margin-top: 2px; }
+  .demo-col.spec .metric-val { color: var(--teal); }
+  .demo-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: auto;
+    font-size: 11px;
+    color: var(--slate);
+  }
+  .demo-bar-track {
+    height: 8px;
+    border-radius: 4px;
+    background: #E5EBF2;
+    overflow: hidden;
+  }
+  .demo-bar-fill { height: 100%; background: var(--slate); border-radius: 4px; }
+  .demo-col.spec .demo-bar-fill { background: var(--teal); }
+  .demo-video-note {
+    padding: 11px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.2px;
+    color: var(--ink);
+  }
+  .video-tag {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 4px;
+    background: var(--navy);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Pill for 6 metrics row on Slide 13 */
+  .metric-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .metric-pill {
+    padding: 6px 12px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 12.4px;
+    font-weight: 600;
+    color: var(--navy);
+    white-space: nowrap;
+  }
+
+  /* Floating nav controls (hidden on print) */
+  .nav-controls {
+    position: fixed;
+    right: 16px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(24, 32, 42, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #E2E8F0;
+    font-size: 12px;
+    z-index: 40;
+    opacity: 0.42;
+    transition: opacity 0.18s ease;
+  }
+  .nav-controls:hover { opacity: 1; }
+  .nav-btn {
+    border: none;
+    background: transparent;
+    color: #F1F5F9;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .nav-btn:hover { background: rgba(255, 255, 255, 0.15); }
+  .nav-btn:disabled { opacity: 0.35; cursor: default; }
+  .nav-counter { padding: 0 5px; font-variant-numeric: tabular-nums; font-size: 11.5px; color: #CBD5E1; }
+
+  /* Overview grid modal */
+  .overview {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 34, 0.94);
+    z-index: 80;
+    display: none;
+    flex-direction: column;
+    padding: 24px 32px;
+    overflow-y: auto;
+  }
+  .overview.open { display: flex; }
+  .overview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #F1F5F9;
+    margin-bottom: 16px;
+  }
+  .overview-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ov-item {
+    background: #FFFFFF;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    padding: 11px 12px;
+    text-align: left;
+    cursor: pointer;
+    font-family: var(--sans);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 92px;
+  }
+  .ov-item:hover { border-color: #60A5FA; }
+  .ov-item.current { border-color: var(--teal); background: #F0FAF8; }
+  .ov-num { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .ov-item.appendix .ov-num { color: var(--slate); }
+  .ov-title { font-size: 12.5px; font-weight: 600; color: var(--navy); line-height: 1.3; }
+  .ov-sec { margin-top: auto; font-size: 10.5px; color: var(--muted); }
+
+  /* Subtle print styling: 16:9 Canva-friendly PDF (1 slide per page) */
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+  @media print {
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      width: 1280px;
+      height: auto;
+      background: #FFFFFF;
+      overflow: visible;
+      font-family: "Arial", "Helvetica", sans-serif;
+    }
+    code, .mono {
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: 600;
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+    }
+    .slide-title, .cover-title, .section-pill, .metric-label {
+      letter-spacing: 0 !important;
+    }
+    .deck-viewport {
+      position: static;
+      display: block;
+      overflow: visible;
+    }
+    .deck-stage {
+      width: 1280px;
+      height: auto;
+      transform: none !important;
+      box-shadow: none;
+      overflow: visible;
+    }
+    .slide {
+      position: relative;
+      display: flex !important;
+      width: 1280px;
+      height: 720px;
+      max-height: 720px;
+      overflow: hidden;
+      break-after: page;
+      page-break-after: always;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .slide:last-of-type {
+      break-after: auto;
+      page-break-after: auto;
+    }
+    .nav-controls, .overview { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+  <main class="deck-stage" id="deckStage">
+
+    <!-- SLIDE 1: Cover -->
+    <section class="slide cover active" data-title="Trang bìa &amp; Bối cảnh bài toán" data-sec="Mở đầu">
+      <div class="cover-wrap">
+        <div class="cover-head">
+          <div class="cover-kicker">Bài tập lớn · Xử lý Ngôn ngữ Tự nhiên (NLP)</div>
+          <h1 class="cover-title">Đánh giá Drafter và Tối ưu Speculative Decoding cho Tóm tắt &amp; Suy luận tiếng Việt trên Qwen3-8B</h1>
+          <p class="cover-subtitle">Thực nghiệm hệ thống trên GPU NVIDIA A100-40GB với <code>vLLM 0.34.0</code> · Đánh giá tốc độ, đặc trưng ngôn ngữ và đường biên Pareto chất lượng</p>
+        </div>
+
+        <div class="cover-grid">
+          <div class="card left-navy">
+            <h2 class="card-title">Bài toán đặt ra</h2>
+            <div class="card-body">
+              <ul>
+                <li>Giải mã tự hồi quy sinh từng token một nên độ trễ cao.</li>
+                <li><strong>Speculative Decoding:</strong> model nháp đề xuất trước <em>K</em> token, model gốc kiểm chứng song song <em>K</em>+1 vị trí trong một lượt tính.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h2 class="card-title">Khoảng trống trên tiếng Việt</h2>
+            <div class="card-body">
+              <ul>
+                <li>Đa số đánh giá các model nháp mới (<code>EAGLE-3</code>, <code>DFlash</code>, <code>DSpark</code>) tập trung vào tiếng Anh.</li>
+                <li>Chưa rõ tác động của tiếng Việt lên tốc độ và chất lượng khi triển khai thực tế.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="cover-meta">
+          <div class="cover-authors">
+            <strong>Nhóm thực hiện:</strong> Thành &middot; Sơn &middot; Quang &middot; Tín &middot; Hoàng<br>
+            Model gốc: <code>Qwen/Qwen3-8B</code> &middot; Hạ tầng: 1&times; NVIDIA A100-PCIE-40GB (SM80) &middot; Tháng 12/2026
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: 3 RQs & Pipeline -->
+    <section class="slide" data-accent="navy" data-title="Câu hỏi Nghiên cứu &amp; Quy trình Thực nghiệm" data-sec="Mở đầu">
+      <header class="slide-header">
+        <h2 class="slide-title">Câu hỏi Nghiên cứu &amp; Quy trình Thực nghiệm</h2>
+        <span class="section-pill">Mở đầu</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-3-stretch">
+          <div class="card top-navy">
+            <h3 class="card-title">RQ1 &mdash; Model nháp &amp; Ngôn ngữ</h3>
+            <div class="card-body">
+              <p><strong>Câu hỏi:</strong> Trong 4 model nháp, model nào tăng tốc tốt hơn trên tiếng Việt? Yếu tố nào tương quan với tỷ lệ đoán trúng &tau;?</p>
+            </div>
+            <div class="divider"></div>
+            <div class="card-body compact">
+              <p style="font-weight:700; color:var(--navy); margin-bottom:6px;">Quy trình &mdash; Bước 1</p>
+              <ul>
+                <li>So sánh 4 model nháp trên <code>BF16</code> ở 2 tác vụ tiếng Việt.</li>
+                <li>Đối chứng 64 đề toán Anh&ndash;Việt giống nhau.</li>
+                <li>Phân tích tokenizer và tương quan Spearman.</li>
+              </ul>
+            </div>
+            <div class="card-foot">Slides 4&ndash;6</div>
+          </div>
+
+          <div class="card top-teal">
+            <h3 class="card-title">RQ2 &mdash; Giới hạn triển khai</h3>
+            <div class="card-body">
+              <p><strong>Câu hỏi:</strong> Khi tăng số yêu cầu cùng lúc, nén model gốc (8-bit/4-bit) hoặc kéo dài đầu vào tới 16K token, khi nào còn hiệu quả?</p>
+            </div>
+            <div class="divider"></div>
+            <div class="card-body compact">
+              <p style="font-weight:700; color:var(--teal); margin-bottom:6px;">Quy trình &mdash; Bước 2</p>
+              <ul>
+                <li>Chọn 2 model nháp đại diện từ Bước 1 đi tiếp.</li>
+                <li>Quét 1&ndash;32 yêu cầu cùng lúc, Adaptive, nén <code>W8A8</code>/<code>W4A16</code>, đầu vào <code>1K&ndash;16K</code>.</li>
+                <li>Phân rã thời gian từng bước bằng Nsight Systems (Phụ lục 2&ndash;3).</li>
+              </ul>
+            </div>
+            <div class="card-foot">Slides 7&ndash;9</div>
+          </div>
+
+          <div class="card top-rust">
+            <h3 class="card-title">RQ3 &mdash; Chất lượng &amp; Pareto</h3>
+            <div class="card-body">
+              <p><strong>Câu hỏi:</strong> Tăng tốc và nén model gốc có làm giảm chất lượng Toán và Tóm tắt tiếng Việt không? Cấu hình nào cân bằng tốt trên đường biên Pareto?</p>
+            </div>
+            <div class="divider"></div>
+            <div class="card-body compact">
+              <p style="font-weight:700; color:var(--rust); margin-bottom:6px;">Quy trình &mdash; Bước 3</p>
+              <ul>
+                <li>Kiểm tra bảo toàn token (Exact Match, McNemar).</li>
+                <li>Đánh giá Toán (Pass@1, CJK, lặp) và Tóm tắt (ROUGE, LLM Judge).</li>
+                <li>Lập đường biên Pareto Tốc độ &ndash; Chất lượng.</li>
+              </ul>
+            </div>
+            <div class="card-foot">Slides 10&ndash;12</div>
+          </div>
+        </div>
+
+        <div class="strip centered">
+          <strong>Tổng quy mô thực nghiệm:</strong> 184 lượt benchmark trên 1&times; NVIDIA A100-40GB &middot; 8 điểm profiling <code>nsys</code> &middot; 1.200 lượt chấm <code>gemini-3.5-flash-lite</code> &middot; Web Demo 2 server (<strong>Phụ lục 5</strong>).
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">Mở đầu</span>
+        <span class="ft-right">2 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 3: Datasets & Pilot -->
+    <section class="slide large-cards" data-accent="navy" data-title="Bộ dữ liệu tiếng Việt &amp; Thiết kế tác vụ (Pilot)" data-sec="Mở đầu">
+      <header class="slide-header">
+        <h2 class="slide-title">Bộ dữ liệu tiếng Việt &amp; Thiết kế tác vụ (Pilot)</h2>
+        <span class="section-pill">Mở đầu</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>Bộ dữ liệu (đóng băng)</th>
+              <th>Nguồn</th>
+              <th>Đặc điểm ngôn ngữ / mục đích</th>
+              <th class="num">Số mẫu</th>
+              <th class="num">Trung vị đầu vào (tok)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>xlsum_vi_300</code></td>
+              <td><code>XL-Sum</code> (BBC vi)</td>
+              <td>Tóm tắt tự do, đầu ra ngắn (~160 tok)</td>
+              <td class="num">300</td>
+              <td class="num">642,0</td>
+            </tr>
+            <tr>
+              <td><code>global_mgsm_vi_250</code></td>
+              <td><code>Global-MGSM</code> (vi)</td>
+              <td>Giải toán nhiều bước, đầu ra dài (~790 tok)</td>
+              <td class="num">250</td>
+              <td class="num">74,5</td>
+            </tr>
+            <tr>
+              <td><code>global_mgsm_en_sweep64</code></td>
+              <td><code>Global-MGSM</code> (en)</td>
+              <td>Đối chứng Anh&ndash;Việt (cùng 64 đề)</td>
+              <td class="num">64</td>
+              <td class="num">55,5</td>
+            </tr>
+            <tr>
+              <td><code>pilot_vigsm8k_50</code></td>
+              <td><code>vi_gsm8k</code> (lọc trùng)</td>
+              <td>Chọn chế độ suy luận trước thí nghiệm chính</td>
+              <td class="num">50</td>
+              <td class="num">72,5</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2">
+          <div class="card left-navy">
+            <h3 class="card-title">Lý do chọn 2 tác vụ đối lập</h3>
+            <div class="card-body">
+              <p>Tóm tắt có diễn đạt mở nên tỷ lệ đoán trúng &tau; dự kiến thấp, còn Giải toán đi theo từng bước nên &tau; dự kiến cao hơn. Toàn bộ dữ liệu được chuẩn hóa Unicode NFC và không trùng giữa tập Pilot với tập kiểm thử.</p>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Kết quả Pilot suy luận (50 câu Toán, B=1)</h3>
+            <table class="booktabs compact" style="margin:4px 0 6px 0;">
+              <thead>
+                <tr>
+                  <th>Chế độ</th>
+                  <th class="num">Pass@1 (Base)</th>
+                  <th class="num">DSpark (K=7)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Tắt <code>&lt;think&gt;</code> (1024)</td>
+                  <td class="num">86,0%</td>
+                  <td class="num">2,79&times; (&tau;=3,51)</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td>Bật <code>&lt;think&gt;</code> (2048)</td>
+                  <td class="num"><span class="num-good">96,0%</span></td>
+                  <td class="num"><span class="num-good">3,07&times;</span> (&tau;=3,88)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="xs"><strong>Lưu ý &amp; khóa cấu hình:</strong> Bật suy luận cho Toán (tối đa 2.048 token), tắt cho Tóm tắt (384 token). Pilot đổi cùng lúc hai thiết lập nên mức tăng 10 điểm không chỉ do suy luận.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">Mở đầu</span>
+        <span class="ft-right">3 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 4: RQ1 Process & 4 Drafters -->
+    <section class="slide large-cards" data-accent="teal" data-title="RQ1: Quy trình so sánh &amp; Bốn model nháp" data-sec="RQ1">
+      <header class="slide-header">
+        <h2 class="slide-title">RQ1: Quy trình so sánh &amp; Bốn model nháp</h2>
+        <span class="section-pill">RQ1</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>Cơ chế sinh nháp</th>
+              <th>Model nháp</th>
+              <th>Cấu trúc chính</th>
+              <th>Đặc điểm nổi bật</th>
+              <th class="num">Độ sâu K</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td rowspan="2" style="vertical-align:middle; color:var(--navy); font-weight:600;">Nối tiếp từng token<br><span class="muted xs" style="font-weight:400;">(Autoregressive)</span></td>
+              <td><code>Qwen3-0.6B</code></td>
+              <td>Mô hình nhỏ độc lập (28 lớp)</td>
+              <td>Tiền huấn luyện đa ngữ cùng họ Qwen3</td>
+              <td class="num">5</td>
+            </tr>
+            <tr>
+              <td><code>EAGLE-3</code></td>
+              <td>Đầu dự đoán 1 lớp ẩn</td>
+              <td>Khai thác biểu diễn ẩn từ model gốc</td>
+              <td class="num">5</td>
+            </tr>
+            <tr class="group-sep">
+              <td rowspan="2" style="vertical-align:middle; color:var(--teal); font-weight:600;">Song song theo khối<br><span class="muted xs" style="font-weight:400;">(Block-parallel)</span></td>
+              <td><code>DFlash</code></td>
+              <td>Dự đoán khối (5 lớp ẩn)</td>
+              <td>Đề xuất đồng thời cả khối trong 1 lượt</td>
+              <td class="num">7</td>
+            </tr>
+            <tr>
+              <td><code>DSpark</code></td>
+              <td>Khối + Markov + đầu tự tin</td>
+              <td>Hỗ trợ cơ chế kiểm chứng thích ứng</td>
+              <td class="num">7</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2">
+          <div class="card left-navy">
+            <h3 class="card-title">Thiết lập cho RQ1</h3>
+            <div class="card-body">
+              <p>Cùng model gốc <code>Qwen3-8B</code> (<code>BF16</code>) trên <code>vLLM 0.34.0</code>, đo ở 1 và 8 yêu cầu cùng lúc. Bốn model nháp khác nhau cả độ sâu <em>K</em> mặc định (5 vs. 7) lẫn dữ liệu huấn luyện, nên kết quả so sánh các model đã phát hành, không riêng kiến trúc.</p>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Hai chỉ số trọng tâm</h3>
+            <div class="card-body">
+              <ul>
+                <li><strong>Tỷ lệ đoán trúng (&tau;):</strong> số token hợp lệ trung bình thu được sau mỗi lượt kiểm chứng.</li>
+                <li><strong>Tăng tốc:</strong> thời gian sinh mỗi token (TPOT) giảm bao nhiêu lần so với không dùng model nháp.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ1</span>
+        <span class="ft-right">4 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 5: RQ1 Step 1 Speedup (2-col asymmetric) -->
+    <section class="slide large-cards" data-accent="teal" data-title="Model nháp giúp Toán nhiều hơn Tóm tắt" data-sec="RQ1">
+      <header class="slide-header">
+        <h2 class="slide-title">Model nháp giúp Toán nhiều hơn Tóm tắt</h2>
+        <span class="section-pill">RQ1</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-asym-fig">
+          <div class="fig-frame">
+            <img src="../../results/figures/step1_tpot_speedup_b1_b8.png" alt="So sánh TPOT và Speedup Bước 1 trên XL-Sum và Global-MGSM">
+          </div>
+          <div class="side-stack">
+            <div class="card left-teal">
+              <h3 class="card-title">So sánh 2 tác vụ</h3>
+              <div class="card-body compact">
+                <p>Toán nhanh hơn tới ~3 lần, Tóm tắt chỉ ~1,5 lần. Có thể vì lời giải toán dễ đoán, còn tóm tắt có nhiều cách diễn đạt.</p>
+              </div>
+            </div>
+            <div class="card left-navy">
+              <h3 class="card-title">Sinh có ngẫu nhiên</h3>
+              <div class="card-body compact">
+                <p>Khi sinh có ngẫu nhiên (T=0,6), mức tăng tốc gần như giữ nguyên.</p>
+              </div>
+            </div>
+            <div class="card left-navy white">
+              <h3 class="card-title">Chọn 2 model nháp sang RQ2</h3>
+              <div class="card-body compact">
+                <p>Đi tiếp với <code>DSpark</code> (tốt nhất nhóm sinh theo khối) và <code>Qwen3-0.6B</code> (thường hơn <code>EAGLE-3</code> trên tiếng Việt).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ1</span>
+        <span class="ft-right">5 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 6: RQ1 EN-VI Control (top-bottom wide chart) -->
+    <section class="slide large-cards" data-accent="teal" data-title="Chuyển sang tiếng Việt, một số model nháp đoán kém đi" data-sec="RQ1">
+      <header class="slide-header">
+        <h2 class="slide-title">Chuyển sang tiếng Việt, một số model nháp đoán kém đi</h2>
+        <span class="section-pill">RQ1</span>
+      </header>
+      <div class="slide-body">
+        <div class="fig-top">
+          <img src="../../results/figures/step2_mgsm_en_vs_vi.png" alt="Đối chứng cặp MGSM-EN-64 và MGSM-VI-64">
+        </div>
+        <div class="grid-3">
+          <div class="card left-teal">
+            <h3 class="card-title">Đối chứng 64 đề Anh&ndash;Việt</h3>
+            <div class="card-body xs">
+              <p>Cùng 64 đề toán, từ tiếng Anh sang tiếng Việt, <code>EAGLE-3</code> và <code>DSpark</code> đoán trúng ít hơn khoảng 10%, <code>Qwen3-0.6B</code> gần như không đổi. <code>EAGLE-3</code> nhanh hơn <code>Qwen3-0.6B</code> ở tiếng Anh (2,35&times; so với 2,15&times;) nhưng không còn ở tiếng Việt (2,07&times; so với 2,13&times;).</p>
+            </div>
+          </div>
+          <div class="card left-navy">
+            <h3 class="card-title">Độ dài token Anh&ndash;Việt</h3>
+            <div class="card-body xs">
+              <p>Đề tiếng Việt tốn nhiều token hơn đề tiếng Anh khoảng 30%, một phần vì tiếng Việt viết rời từng âm tiết.</p>
+            </div>
+          </div>
+          <div class="card left-rust">
+            <h3 class="card-title">Tương quan ở Tóm tắt</h3>
+            <div class="card-body xs">
+              <p>Trong Tóm tắt, bản tóm tắt càng lấy nhiều từ ngữ của bài gốc thì model nháp đoán càng trúng. Đây là tương quan, chưa phải nguyên nhân.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ1</span>
+        <span class="ft-right">6 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 7: RQ2 Batch Scaling & Adaptive (2-col asymmetric) -->
+    <section class="slide large-cards" data-accent="navy" data-title="Càng đông yêu cầu, lợi ích càng giảm" data-sec="RQ2">
+      <header class="slide-header">
+        <h2 class="slide-title">Càng đông yêu cầu, lợi ích càng giảm</h2>
+        <span class="section-pill">RQ2</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-asym-fig">
+          <div class="fig-frame">
+            <img src="../../results/figures/step2_triton_fixed_vs_adaptive.png" alt="Đối chiếu cặp DSpark Fixed-K=7 và Adaptive Verification trên TRITON_ATTN">
+          </div>
+          <div class="side-stack">
+            <div class="card left-navy">
+              <h3 class="card-title">Khi đông yêu cầu</h3>
+              <div class="card-body compact">
+                <p>Với Tóm tắt, ở 32 yêu cầu cùng lúc, <code>DSpark</code> đoán cố định 7 token còn chậm hơn không dùng model nháp. Đoán sai nhiều thì công kiểm chứng bị lãng phí.</p>
+              </div>
+            </div>
+            <div class="card left-teal">
+              <h3 class="card-title">Chế độ Adaptive</h3>
+              <div class="card-body compact">
+                <p>Chế độ Adaptive bớt kiểm chứng khi không đáng. Nó có lợi từ 16 yêu cầu, còn từ 8 trở xuống thì chậm hơn một chút.</p>
+              </div>
+            </div>
+            <div class="card left-rust">
+              <h3 class="card-title">Phạm vi đo</h3>
+              <div class="card-body compact">
+                <p>Kết quả đo trên model gốc <code>BF16</code>.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ2</span>
+        <span class="ft-right">7 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 8: RQ2 Long Context 1K-16K (2-col asymmetric) -->
+    <section class="slide large-cards" data-accent="navy" data-title="Đầu vào càng dài, model nháp càng ít tác dụng" data-sec="RQ2">
+      <header class="slide-header">
+        <h2 class="slide-title">Đầu vào càng dài, model nháp càng ít tác dụng</h2>
+        <span class="section-pill">RQ2</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-asym-fig">
+          <div class="fig-frame">
+            <img src="../../results/figures/step2_context_length_1k_16k.png" alt="Ảnh hưởng độ dài ngữ cảnh 1K đến 16K ở B=1 và B=4">
+          </div>
+          <div class="side-stack">
+            <div class="card left-navy">
+              <h3 class="card-title">Thiết lập đo</h3>
+              <div class="card-body compact">
+                <p>Đo trên <code>BF16</code> với văn bản tiếng Việt ghép nối, dài 1K&ndash;16K token, sinh cố định 128 token.</p>
+              </div>
+            </div>
+            <div class="card left-rust">
+              <h3 class="card-title">Kết quả khi tăng độ dài</h3>
+              <div class="card-body compact">
+                <p><code>Qwen3-0.6B</code> vẫn đoán trúng ổn định nhưng vẫn chậm dần; <code>DSpark</code> còn bị đoán trúng ít đi. Ở 16K, cả hai chậm hơn không dùng model nháp.</p>
+              </div>
+            </div>
+            <div class="card left-teal">
+              <h3 class="card-title">Ngưỡng nên tắt</h3>
+              <div class="card-body compact">
+                <p>Nên tắt từ khoảng 8K token khi chạy 1 yêu cầu, từ 4K khi chạy 4 yêu cầu.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ2</span>
+        <span class="ft-right">8 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 9: RQ2 Quantization x Batch Size -->
+    <section class="slide large-cards" data-accent="navy" data-title="Nén model gốc: W4A16 nhanh khi ít tải, W8A8 mạnh khi đông yêu cầu" data-sec="RQ2">
+      <header class="slide-header">
+        <h2 class="slide-title">Nén model gốc: W4A16 nhanh khi ít tải, W8A8 mạnh khi đông yêu cầu</h2>
+        <span class="section-pill">RQ2</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-asym-fig">
+          <div class="fig-frame">
+            <img src="../../results/figures/step2_quant_tpot_throughput.png" alt="TPOT ở B=1 và Throughput ở B=32 theo mức lượng tử hóa">
+          </div>
+          <div class="side-stack">
+            <div class="card left-navy">
+              <h3 class="card-title">1 yêu cầu cùng lúc</h3>
+              <div class="card-body compact">
+                <p>Nén 4-bit (<code>W4A16 + DSpark</code>) nhanh nhất khi chạy 1 yêu cầu (2,8 ms Toán; 5,7 ms Tóm tắt). Nhưng bản thân <code>W4A16</code> đã nhanh nên thêm model nháp tiết kiệm ít hơn so với <code>BF16</code>.</p>
+              </div>
+            </div>
+            <div class="card left-teal">
+              <h3 class="card-title">32 yêu cầu cùng lúc</h3>
+              <div class="card-body compact">
+                <p>Ở 32 yêu cầu Toán, <code>W8A8 + DSpark</code> đạt cao nhất (3.454 tok/s). Ngược lại, <code>W4A16</code> thêm <code>DSpark</code> còn chậm hơn <code>W4A16</code> một mình (2.509 so với 2.687 tok/s).</p>
+              </div>
+            </div>
+            <div class="card left-rust">
+              <h3 class="card-title">Chốt RQ2</h3>
+              <div class="card-body compact">
+                <p>Khi đông yêu cầu: Toán dùng <code>W8A8 + DSpark</code>, Tóm tắt dùng <code>W8A8</code> không model nháp (1.393 so với 1.134 tok/s).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ2</span>
+        <span class="ft-right">9 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 10: RQ3 Quality Eval Pipeline -->
+    <section class="slide large-cards" data-accent="rust" data-title="RQ3: Quy trình đánh giá chất lượng NLP tiếng Việt" data-sec="RQ3">
+      <header class="slide-header">
+        <h2 class="slide-title">RQ3: Quy trình đánh giá chất lượng NLP tiếng Việt</h2>
+        <span class="section-pill">RQ3</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <div class="grid-3">
+          <div class="card top-navy">
+            <h3 class="card-title">1. Bảo toàn đầu ra</h3>
+            <div class="card-body compact">
+              <p>So khớp từng token giữa model gốc và khi thêm model nháp (550 mẫu <code>BF16</code>; 64 mẫu/tác vụ với <code>W4A16</code>, <code>W8A8</code>). Dùng kiểm định McNemar để kiểm tra khác biệt đáp án Toán.</p>
+            </div>
+          </div>
+          <div class="card top-teal">
+            <h3 class="card-title">2. Giải toán (250 mẫu)</h3>
+            <div class="card-body compact">
+              <p>Chấm tỷ lệ đúng Pass@1 theo đáp án số cuối. Kiểm tra thêm lỗi lẫn chữ Hán, lặp vòng và cắt cụt ở giới hạn 2.048 token.</p>
+            </div>
+          </div>
+          <div class="card top-rust">
+            <h3 class="card-title">3. Tóm tắt (300 mẫu)</h3>
+            <div class="card-body compact">
+              <p>Đo ROUGE cấp âm tiết (chuẩn hóa NFC, bỏ dấu câu, tách khoảng trắng). Chấm thêm 1.200 lượt ẩn danh bằng LLM Judge (thang 1&ndash;5) cho cả 4 cấu hình.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card left-navy" style="padding:16px 20px;">
+          <h3 class="card-title">Kết hợp ROUGE và LLM Judge</h3>
+          <div class="card-body">
+            <p>ROUGE đo mức trùng từ với bản tham chiếu, vốn ngắn hơn bản sinh ra khoảng 4 lần, nên điểm thấp. Vì vậy chấm thêm bằng LLM Judge theo độ trung thực, bao phủ và tự nhiên.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ3</span>
+        <span class="ft-right">10 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 11: RQ3 Quality Results -->
+    <section class="slide" data-accent="rust" data-title="RQ3: Kết quả chất lượng Giải toán &amp; Tóm tắt" data-sec="RQ3">
+      <header class="slide-header">
+        <h2 class="slide-title">RQ3: Kết quả chất lượng Giải toán &amp; Tóm tắt (<em>B</em>=1, <em>T</em>=0)</h2>
+        <span class="section-pill">RQ3</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>Cấu hình</th>
+              <th class="num">Toán tok/s</th>
+              <th class="num">Pass@1 (250)</th>
+              <th class="num">CJK / Cắt cụt</th>
+              <th class="num">Sum tok/s</th>
+              <th class="num">R-1 / R-L (300)</th>
+              <th class="num">Judge (1&ndash;5)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>BF16 Base</code></td>
+              <td class="num">75,2</td>
+              <td class="num"><strong>88,8%</strong> (222/250)</td>
+              <td class="num">0,0% / 8,0%</td>
+              <td class="num">74,9</td>
+              <td class="num">21,29 / 13,85</td>
+              <td class="num">4,921</td>
+            </tr>
+            <tr>
+              <td><code>BF16 + DSpark</code> (<em>K</em>=7)</td>
+              <td class="num">223,6</td>
+              <td class="num">87,2% (218/250)</td>
+              <td class="num">0,0% / 9,6%</td>
+              <td class="num">110,7</td>
+              <td class="num">21,25 / 13,86</td>
+              <td class="num"><strong>4,927</strong></td>
+            </tr>
+            <tr>
+              <td><code>W8A8 + DSpark</code> (<em>K</em>=7)</td>
+              <td class="num">281,6</td>
+              <td class="num">88,0% (220/250)</td>
+              <td class="num">0,0% / 8,0%</td>
+              <td class="num">141,6</td>
+              <td class="num"><strong>21,55 / 14,10</strong></td>
+              <td class="num">4,921</td>
+            </tr>
+            <tr>
+              <td><code>W4A16 + DSpark</code> (<em>K</em>=7)</td>
+              <td class="num"><strong>372,6</strong></td>
+              <td class="num">85,6% (214/250)</td>
+              <td class="num">0,0% / 7,6%</td>
+              <td class="num"><strong>177,0</strong></td>
+              <td class="num">21,04 / 13,76</td>
+              <td class="num">4,903</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2">
+          <div class="card left-navy">
+            <h3 class="card-title">Nhận xét Giải toán (Global-MGSM, N=250)</h3>
+            <div class="card-body">
+              <p>Bốn cấu hình đúng 85,6&ndash;88,8%, chưa phát hiện khác biệt có ý nghĩa thống kê. <code>W4A16</code> thấp nhất nên cần thận trọng; không có lỗi lẫn chữ Hán.</p>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Nhận xét Tóm tắt (XL-Sum, N=300)</h3>
+            <div class="card-body">
+              <p>Điểm ROUGE và Judge của bốn cấu hình rất gần nhau. Judge gần kịch trần nên khó phát hiện suy giảm nhỏ.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ3</span>
+        <span class="ft-right">11 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 12: RQ3 Pareto Frontier (top-bottom wide chart) -->
+    <section class="slide large-cards" data-accent="rust" data-title="Tăng tốc mà chưa thấy giảm chất lượng rõ rệt" data-sec="RQ3">
+      <header class="slide-header">
+        <h2 class="slide-title">Tăng tốc mà chưa thấy giảm chất lượng rõ rệt</h2>
+        <span class="section-pill">RQ3</span>
+      </header>
+      <div class="slide-body">
+        <div class="fig-top">
+          <img src="../../results/figures/step3_pareto_frontier.png" alt="Đường biên Pareto Tốc độ - Chất lượng trên Global-MGSM và XL-Sum">
+        </div>
+        <div class="grid-2">
+          <div class="card left-navy">
+            <h3 class="card-title">Cách đọc đường biên</h3>
+            <div class="card-body xs">
+              <p>Điểm viền đen: không cấu hình nào vừa nhanh hơn vừa có điểm số cao hơn nó.</p>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Chốt RQ3</h3>
+            <div class="card-body xs">
+              <p><code>W8A8 + DSpark</code> nhanh hơn <code>BF16 + DSpark</code> rõ rệt, chất lượng chưa thấy khác biệt. <code>W4A16 + DSpark</code> nhanh nhất khi chạy 1 yêu cầu, đổi lại điểm Toán thấp hơn khoảng 3 điểm.</p>
+            </div>
+          </div>
+        </div>
+        <p class="xs muted" style="text-align:center;">Các điểm Judge gần như bằng nhau.</p>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">RQ3</span>
+        <span class="ft-right">12 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 13: Summary of 3 RQs -->
+    <section class="slide" data-accent="navy" data-title="Tổng kết trả lời 3 RQ &amp; Giới hạn nghiên cứu" data-sec="Tổng kết">
+      <header class="slide-header">
+        <h2 class="slide-title">Tổng kết trả lời 3 RQ &amp; Giới hạn nghiên cứu</h2>
+        <span class="section-pill">Tổng kết</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th style="width:8%;">RQ</th>
+              <th style="width:52%;">Trả lời</th>
+              <th style="width:40%;">Khuyến nghị</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="num-navy">RQ1</span></td>
+              <td class="wrap-cell"><code>DSpark</code> nhanh nhất ở Toán (~3&times;); ở Tóm tắt, <code>Qwen3-0.6B</code> nhanh nhất khi giảm <em>K</em> từ 5 xuống 3 (~1,6&times;). Sang tiếng Việt, <code>EAGLE-3</code> và <code>DSpark</code> đoán kém đi.</td>
+              <td class="wrap-cell">Chọn model nháp theo tác vụ.</td>
+            </tr>
+            <tr>
+              <td><span class="num-good">RQ2</span></td>
+              <td class="wrap-cell">Đông yêu cầu hoặc đầu vào dài làm lợi ích giảm, có lúc chậm hơn không dùng.</td>
+              <td class="wrap-cell">Đông yêu cầu: bật Adaptive (<code>BF16</code>, từ 16). Đầu vào dài: tắt model nháp.</td>
+            </tr>
+            <tr>
+              <td><span class="num-warn">RQ3</span></td>
+              <td class="wrap-cell">Chưa phát hiện suy giảm chất lượng có ý nghĩa thống kê.</td>
+              <td class="wrap-cell">1 yêu cầu, Tóm tắt: <code>W4A16 + DSpark</code>. Đông yêu cầu: Toán <code>W8A8 + DSpark</code>, Tóm tắt <code>W8A8</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="card left-navy" style="padding:16px 20px;">
+          <h3 class="card-title">Giới hạn nghiên cứu</h3>
+          <div class="card-body">
+            <p>Một model gốc, một GPU; mỗi cấu hình đo một lần; Tóm tắt chưa có đối chứng tiếng Anh; chất lượng chỉ đo khi chạy 1 yêu cầu; chỉ một LLM Judge, chưa đối chiếu người chấm; các model nháp khác nhau về <em>K</em> và dữ liệu huấn luyện.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Speculative Decoding cho tiếng Việt trên Qwen3-8B</span>
+        <span class="ft-mid">Tổng kết</span>
+        <span class="ft-right">13 / 13</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 14: Appendix 1 — Exact Match & W8A8 vs BF16 -->
+    <section class="slide appendix-slide" data-accent="slate" data-title="Phụ lục 1: Bảo toàn token (Exact Match) &amp; W8A8 vs. BF16" data-sec="Phụ lục Q&amp;A · Bảo toàn chất lượng">
+      <header class="slide-header">
+        <h2 class="slide-title">Phụ lục 1: Bảo toàn token (Exact Match) &amp; So sánh <code>W8A8</code> vs. <code>BF16</code></h2>
+        <span class="section-pill">Phụ lục Q&amp;A</span>
+      </header>
+      <div class="slide-body" style="justify-content:center; gap:20px;">
+        <table class="booktabs">
+          <thead>
+            <tr>
+              <th>Cặp đối chiếu (<em>B</em>=1, <em>T</em>=0)</th>
+              <th class="num">Tác vụ</th>
+              <th class="num">Seq. EM (%)</th>
+              <th class="num">Token Match (%)</th>
+              <th class="num">Median vị trí lệch đầu</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>BF16 + 4 drafter</code> vs. <code>BF16 Base</code></td>
+              <td class="num">Sum (300) / Math (250)</td>
+              <td class="num">48,7 / 14,0</td>
+              <td class="num">77,2 / 31,1</td>
+              <td class="num">86,0 / 148,0</td>
+            </tr>
+            <tr class="highlight-row">
+              <td><code>BF16 Base B=8</code> vs. <code>BF16 Base B=1</code></td>
+              <td class="num">Sum (64) / Math (64)</td>
+              <td class="num"><strong>57,8 / 17,2</strong></td>
+              <td class="num">&mdash;</td>
+              <td class="num">&mdash;</td>
+            </tr>
+            <tr>
+              <td><code>W4A16 + DSpark/0.6B</code> vs. <code>W4A16 Base</code></td>
+              <td class="num">Sum (64) / Math (64)</td>
+              <td class="num">48,4 / 12,5</td>
+              <td class="num">76,2 / 28,9</td>
+              <td class="num">77,0 / 162,0</td>
+            </tr>
+            <tr>
+              <td><code>W8A8 + DSpark/0.6B</code> vs. <code>W8A8 Base</code></td>
+              <td class="num">Sum (64) / Math (64)</td>
+              <td class="num">0,0 / 0,0</td>
+              <td class="num">26,0 / 10,6</td>
+              <td class="num">22,0 / 43,0</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2">
+          <div class="card left-navy">
+            <h3 class="card-title">Vì sao Exact Match thấp?</h3>
+            <div class="card-body compact">
+              <ul>
+                <li><strong>Giải thích khả dĩ:</strong> kiểm chứng song song đổi phép nhân từ <em>M</em>=1 sang <em>M</em>=<em>K</em>+1, tích lũy sai khác dấu phẩy động trên chuỗi dài (chưa phân tích sai số cấp logits để khẳng định nguyên nhân duy nhất). Chính <code>BF16 Base</code> đổi <em>B</em>=1&rarr;<em>B</em>=8 cũng chỉ khớp 17,2% Toán; các model nháp trùng nhau 100,0% ở cả 3 mức nén.</li>
+                <li><strong><code>W8A8</code> đạt 0,0% Seq. EM:</strong> <code>W4A16</code> giữ activation <code>BF16</code> (48,4% EM), còn <code>W8A8</code> lượng tử hóa động activation INT8 theo token nên nhạy hơn khi đổi hình dạng ma trận <em>M</em>=1&rarr;<em>K</em>+1; tuy chuỗi token khác đi, trong 53 cặp câu Toán không bị cắt cụt, không câu nào đổi đáp án.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Kiểm định thống kê &amp; So sánh <code>W8A8</code> vs. <code>BF16</code></h3>
+            <div class="card-body compact">
+              <ul>
+                <li><strong>McNemar Pass@1 so với <code>BF16 Base</code> (N=250):</strong> <code>BF16+DSpark</code> <em>p</em>=0,39 (12/12 lệch do chạm trần 2.048 tok); <code>W8A8+DSpark</code> <em>p</em>=0,79 (0 lỗi mới ngoài cắt cụt); <code>W4A16+DSpark</code> <em>p</em>=0,12 (&minus;3,2 điểm %, 6 câu sai mới ngoài cắt cụt). <code>W8A8+DSpark</code> vs. <code>BF16+DSpark</code>: <em>p</em>=0,77 (7/7 câu lệch do chạm trần).</li>
+                <li><strong>Wilcoxon Judge so với <code>BF16 Base</code> (N=300):</strong> <code>BF16+DSpark</code> <em>p</em>=0,53 (4,927), <code>W8A8+DSpark</code> <em>p</em>=0,94 (4,921), <code>W4A16+DSpark</code> <em>p</em>=0,27 (4,903); <code>W8A8</code> vs. <code>BF16+DSpark</code>: <em>p</em>=0,57.</li>
+                <li>ROUGE-L <code>W8A8</code> 14,10 vs. <code>BF16</code> 13,85 đi kèm đầu ra ngắn hơn (122,5 vs. 127,4 âm tiết). <em>p</em> &ge; 0,05 không chứng minh tương đương.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Phụ lục Q&amp;A &middot; Số liệu đối chiếu và thiết lập đo đạc</span>
+        <span class="ft-mid"></span>
+        <span class="ft-right">Phụ lục 14 / 18</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 15: Appendix 2 — nsys Step Breakdown & lm_head Verification -->
+    <section class="slide appendix-slide" data-accent="slate" data-title="Phụ lục 2: Phân rã thời gian từng bước (Nsight Systems) &amp; Kiểm chứng lm_head" data-sec="Phụ lục Q&amp;A · Profiling GPU">
+      <header class="slide-header">
+        <h2 class="slide-title">Phụ lục 2: Phân rã thời gian từng bước (Nsight Systems) &amp; Kiểm chứng <code>lm_head</code></h2>
+        <span class="section-pill">Phụ lục Q&amp;A</span>
+      </header>
+      <div class="slide-body">
+        <div class="fig-top">
+          <img src="../../results/figures/nsys_step_breakdown.png" alt="Phân rã thời gian bước decode bằng Nsight Systems (8 điểm)">
+        </div>
+        <div class="grid-3">
+          <div class="card left-navy">
+            <h3 class="card-title">Cách sinh nháp (B=1)</h3>
+            <div class="card-body xs">
+              <p><code>Qwen3-0.6B</code> tốn <strong>48%</strong> bước cho pha nháp nối tiếp (12,5 ms), còn <code>DSpark</code> chỉ <strong>20%</strong> (3,3 ms) &mdash; lý giải vì sao ở Toán <code>DSpark</code> nhanh hơn dù tỷ lệ đoán trúng thấp hơn.</p>
+            </div>
+          </div>
+          <div class="card left-teal">
+            <h3 class="card-title">Nén model, tải cao &amp; 16K</h3>
+            <div class="card-body xs">
+              <p><code>W4A16</code> giảm nửa pha kiểm chứng (13,3 &rarr; 6,4 ms), nâng tỷ trọng nháp lên <strong>33%</strong>. Ở <em>B</em>=16 và <code>16K</code>, pha kiểm chứng phình mạnh (20,2 ms và 25,5 ms = <strong>83%</strong>).</p>
+            </div>
+          </div>
+          <div class="card left-rust">
+            <h3 class="card-title">Kiểm chứng nén model (<code>quant_check.py</code>)</h3>
+            <div class="card-body xs">
+              <p>Loại <code>Qwen/Qwen3-8B-AWQ</code> (không loại trừ <code>lm_head</code>, dùng <code>fp16</code>). Giữ <code>RedHatAI W4A16</code> (<code>compressed-tensors</code>, <code>gs=128</code>, asymmetric) và <code>nytopop W8A8</code> đều giữ <code>lm_head</code> và drafter ở <code>BF16</code>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Phụ lục Q&amp;A &middot; Số liệu đối chiếu và thiết lập đo đạc</span>
+        <span class="ft-mid"></span>
+        <span class="ft-right">Phụ lục 15 / 18</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 16: Appendix 3 — GPU Hardware & CUDA Graph (2 stacked rows) -->
+    <section class="slide appendix-slide" data-accent="slate" data-title="Phụ lục 3: Chỉ số phần cứng A100 &amp; CUDA Graph" data-sec="Phụ lục Q&amp;A · Phần cứng GPU">
+      <header class="slide-header">
+        <h2 class="slide-title">Phụ lục 3: Chỉ số phần cứng A100 &amp; Độ nhạy với CUDA Graph</h2>
+        <span class="section-pill">Phụ lục Q&amp;A</span>
+      </header>
+      <div class="slide-body">
+        <div class="stack-rows">
+          <div class="fig-row">
+            <div class="fig-row-box">
+              <img src="../../results/figures/nsys_hw_bottleneck.png" alt="Chỉ số phần cứng GPU A100 và phân rã kernel từ Nsight Systems">
+            </div>
+            <div class="fig-caption"><strong>Nsight Systems (8 điểm, <code>ga100</code>):</strong> Tăng batch 1&rarr;16 trên <code>DSpark</code> đẩy Tensor Core từ 24% lên 46% (DRAM BW: 75% &rarr; 57%); tại <code>16K</code>, Attention tăng 12,8&times; (1,18 &rarr; 15,15 ms).</div>
+          </div>
+          <div class="fig-row">
+            <div class="fig-row-box">
+              <img src="../../results/figures/step2_cudagraph_vs_eager.png" alt="So sánh Full CUDA Graph và Eager mode">
+            </div>
+            <div class="fig-caption"><strong>Tắt CUDA Graph (<code>--enforce-eager</code>):</strong> <code>Qwen3-0.6B</code> (5 lượt draft nối tiếp) chậm thêm +131%..+270% (0,65&ndash;0,90&times;); <code>DSpark</code> (1 lượt khối) chỉ tăng +10%..+45% (1,46&ndash;3,27&times;).</div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Phụ lục Q&amp;A &middot; Số liệu đối chiếu và thiết lập đo đạc</span>
+        <span class="ft-mid"></span>
+        <span class="ft-right">Phụ lục 16 / 18</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 17: Appendix 4 — Spearman & Setup -->
+    <section class="slide appendix-slide" data-accent="slate" data-title="Phụ lục 4: Tương quan Spearman &amp; Thiết lập đo đạc" data-sec="Phụ lục Q&amp;A · Phân tích &amp; Đo đạc">
+      <header class="slide-header">
+        <h2 class="slide-title">Phụ lục 4: Tương quan Spearman &rho; &amp; Thiết lập đo đạc <code>vLLM</code></h2>
+        <span class="section-pill">Phụ lục Q&amp;A</span>
+      </header>
+      <div class="slide-body" style="justify-content:center;">
+        <div class="grid-appendix-4" style="align-items:stretch;">
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <p class="small" style="font-weight:700; color:var(--navy);">Tương quan Spearman (&rho;) với &tau; từng mẫu (<em>B</em>=1, <em>T</em>=0)</p>
+            <table class="booktabs xs">
+              <thead>
+                <tr>
+                  <th>Tác vụ (N)</th>
+                  <th>Đặc trưng cấp mẫu</th>
+                  <th class="num">0.6B</th>
+                  <th class="num">EAGLE-3</th>
+                  <th class="num">DFlash</th>
+                  <th class="num">DSpark</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Tóm tắt (300)</td>
+                  <td><code>extractive_density</code></td>
+                  <td class="num">+0,611</td>
+                  <td class="num"><strong>+0,749</strong></td>
+                  <td class="num">+0,688</td>
+                  <td class="num">+0,672</td>
+                </tr>
+                <tr>
+                  <td>Tóm tắt (300)</td>
+                  <td><code>ngram_overlap_2</code></td>
+                  <td class="num">+0,615</td>
+                  <td class="num">+0,732</td>
+                  <td class="num">+0,668</td>
+                  <td class="num">+0,681</td>
+                </tr>
+                <tr>
+                  <td>Tóm tắt (300)</td>
+                  <td><code>vn_subword_frag</code></td>
+                  <td class="num">+0,189</td>
+                  <td class="num">+0,196</td>
+                  <td class="num">+0,208</td>
+                  <td class="num">+0,238</td>
+                </tr>
+                <tr>
+                  <td>Tóm tắt (300)</td>
+                  <td><code>source_token_len</code></td>
+                  <td class="num">&minus;0,178</td>
+                  <td class="num">&minus;0,230</td>
+                  <td class="num">&minus;0,201</td>
+                  <td class="num">&minus;0,189</td>
+                </tr>
+                <tr class="group-sep">
+                  <td>Toán (250)</td>
+                  <td><code>output_token_len</code></td>
+                  <td class="num">+0,072</td>
+                  <td class="num">+0,467</td>
+                  <td class="num"><strong>+0,512</strong></td>
+                  <td class="num">+0,479</td>
+                </tr>
+                <tr>
+                  <td>Toán (250)</td>
+                  <td><code>numeric_symbol_ratio</code></td>
+                  <td class="num">+0,198</td>
+                  <td class="num">&minus;0,064</td>
+                  <td class="num">&minus;0,012</td>
+                  <td class="num">&minus;0,073</td>
+                </tr>
+                <tr>
+                  <td>Toán (250)</td>
+                  <td><code>vn_subword_frag</code></td>
+                  <td class="num">+0,032</td>
+                  <td class="num">&minus;0,009</td>
+                  <td class="num">&minus;0,002</td>
+                  <td class="num">+0,013</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="xs muted"><em>Ghi chú (phân tích tương quan khám phá):</em> Độ dài lời giải Toán có &rho; = 0,47&ndash;0,51 ở <code>EAGLE-3</code>, <code>DFlash</code>, <code>DSpark</code>, còn <code>Qwen3-0.6B</code> chỉ 0,07. <code>extractive_density</code> tính hậu kiểm từ đầu ra so với bài nguồn. Giả thuyết khả dĩ cho tương quan dương nhẹ của tách đa subword trên Tóm tắt: phần đuôi âm tiết mang dấu có thể dễ dự đoán hơn sau khi token đầu đã chốt (chưa kiểm chứng cấp vị trí subword).</p>
+          </div>
+
+          <div class="card left-navy" style="padding:16px 18px;">
+            <h3 class="card-title">Thiết lập đo đạc hệ thống</h3>
+            <div class="card-body compact">
+              <ul>
+                <li><strong>Phần cứng:</strong> 1&times; <code>A100-PCIE-40GB</code>, NUMA <code>taskset</code>, <code>vLLM 0.34.0</code>, <code>--disable-prefix-caching</code>, <code>--kv-cache-dtype auto</code>.</li>
+                <li><strong>Cấu hình drafter:</strong> plugin <code>EAGLE-3</code> ánh xạ lớp ẩn <code>[1,9,17,25,33]</code>&rarr;<code>[2,10,18,26,34]</code> (chỉ <em>linear chain drafting</em> trên <code>vLLM 0.34.0</code>, chưa có tree drafting); <code>DFlash</code> nạp qua <code>method="dspark"</code>.</li>
+                <li><strong>Chế độ đo:</strong> 184 lượt <em>single-run</em> có warm-up <code>max(4, B)</code>, tuần tự không randomize (184/184 <code>ss_valid=true</code>; <em>B</em><sub>eff</sub>&ge;0,9<em>B</em>).</li>
+                <li><strong>Cửa sổ [t<sub>1</sub>, t<sub>2</sub>]:</strong> TPOT<sub>ss</sub> tính theo số token decode (&Delta;<code>gen_tok</code>&minus;&Delta;<code>ttft_count</code>).</li>
+                <li><strong>Adaptive &amp; <code>nsys</code>:</strong> đối chứng <code>k7triton</code> vs. <code>adapt</code> cùng <code>TRITON_ATTN</code>; 40 bước <code>node_only</code> (lệch +0,51% vs. <code>graph</code>).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Phụ lục Q&amp;A &middot; Số liệu đối chiếu và thiết lập đo đạc</span>
+        <span class="ft-mid"></span>
+        <span class="ft-right">Phụ lục 17 / 18</span>
+      </footer>
+    </section>
+
+    <!-- SLIDE 18: Appendix 5 — Web Demo & Video Demo -->
+    <section class="slide appendix-slide" data-accent="slate" data-title="Phụ lục 5: Ứng dụng Web Demo &amp; Trình diễn trên A100" data-sec="Phụ lục Q&amp;A · Web Demo">
+      <header class="slide-header">
+        <h2 class="slide-title">Phụ lục 5: Ứng dụng Web Demo &amp; Trình diễn trên A100 (<code>demo_app/</code>)</h2>
+        <span class="section-pill">Phụ lục Q&amp;A</span>
+      </header>
+      <div class="slide-body">
+        <div class="grid-demo">
+          <div class="card left-navy" style="justify-content:center; padding:16px 20px; gap:10px;">
+            <h3 class="card-title">Kiến trúc ứng dụng &amp; 2 kịch bản trình diễn</h3>
+            <div class="card-body compact">
+              <ul>
+                <li><strong>Tab 1 (So sánh song song):</strong> nối 2 server <code>vLLM</code> (<code>BF16</code> gốc vs. <code>DSpark K=7</code>); đọc số token thực từ <code>vLLM</code> và hiển thị 6 chỉ số: <code>TTFT</code>, <code>TPOT</code>, <code>tok/s</code>, tổng thời gian, speedup và &tau;.</li>
+                <li><strong>Tab 2 (Tổng hợp):</strong> nạp KPI Bước 1, biểu đồ và bảng CSV; có <code>mock_server.py</code> kiểm thử không cần GPU.</li>
+                <li><strong>Kịch bản <code>xlsum_0004</code> (~528 input tok):</strong> đo trực tiếp 112,4 vs. 75,3 tok/s (<strong>1,49&times;</strong>, &tau;=1,90).</li>
+                <li><strong>Kịch bản <code>mgsm_0006</code> (đáp án 64):</strong> minh họa khoảng cách hoàn thành trên luồng sinh dài.</li>
+              </ul>
+            </div>
+            <div class="divider"></div>
+            <p class="xs muted"><strong>Thiết lập:</strong> Mỗi server chạy trên 1 GPU A100 riêng để tránh tranh chấp khi chạy song song. Tắt chế độ suy luận trên <code>mgsm_0006</code> chỉ nhằm trực quan hóa luồng sinh.</p>
+          </div>
+
+          <div class="demo-mock">
+            <div class="demo-mock-bar">
+              <span>Minh họa số liệu đo trực tiếp &mdash; xlsum_0004 (Tab 1)</span>
+              <span class="muted" style="font-weight:500;">BF16 · T=0 · tắt suy luận</span>
+            </div>
+            <div class="demo-mock-cols">
+              <div class="demo-col">
+                <div class="demo-col-head">
+                  <span>Model gốc (BF16)</span>
+                  <span class="xs muted">Server 1</span>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric-box">
+                    <div class="metric-label">Tốc độ</div>
+                    <div class="metric-val">75,3</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">TPOT (ms)</div>
+                    <div class="metric-val">13,3</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">TTFT (ms)</div>
+                    <div class="metric-val">68</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">Thời gian</div>
+                    <div class="metric-val">2,09 s</div>
+                  </div>
+                </div>
+                <div class="demo-bar-row">
+                  <span>Tiến độ hoàn tất so đối chiếu (145 tok)</span>
+                  <div class="demo-bar-track"><div class="demo-bar-fill" style="width:67%;"></div></div>
+                </div>
+              </div>
+              <div class="demo-col spec">
+                <div class="demo-col-head">
+                  <span>DSpark (K=7)</span>
+                  <span class="xs" style="color:var(--teal);">Server 2</span>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric-box">
+                    <div class="metric-label">Tốc độ</div>
+                    <div class="metric-val">112,4</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">TPOT (ms)</div>
+                    <div class="metric-val">8,9</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">Tăng tốc</div>
+                    <div class="metric-val">1,49&times;</div>
+                  </div>
+                  <div class="metric-box">
+                    <div class="metric-label">Độ dài &tau;</div>
+                    <div class="metric-val">1,90</div>
+                  </div>
+                </div>
+                <div class="demo-bar-row">
+                  <span>Hoàn tất sớm hơn (~1,41 s)</span>
+                  <div class="demo-bar-track"><div class="demo-bar-fill" style="width:100%;"></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="demo-video-note">
+              <span class="video-tag">Vị trí phát Video Demo</span>
+              <span>Đoạn trích <strong>~60 giây</strong> (<code>mgsm_0006</code> + Tab 2) &middot; Bản đầy đủ 2p45s có thuyết minh &amp; <code>video_subtitles.srt</code> nộp kèm repo.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="slide-footer">
+        <span class="ft-left">Phụ lục Q&amp;A &middot; Số liệu đối chiếu và thiết lập đo đạc</span>
+        <span class="ft-mid"></span>
+        <span class="ft-right">Phụ lục 18 / 18</span>
+      </footer>
+    </section>
+
+  </main>
+</div>
+
+<!-- Minimal floating navigation controls -->
+<nav class="nav-controls" aria-label="Điều khiển slide">
+  <button class="nav-btn" id="btnPrev" title="Slide trước (←)">&larr;</button>
+  <span class="nav-counter" id="navCounter">1 / 18</span>
+  <button class="nav-btn" id="btnNext" title="Slide tiếp (→)">&rarr;</button>
+  <button class="nav-btn" id="btnGrid" title="Lưới tổng quan (O / G)">Lưới</button>
+  <button class="nav-btn" id="btnFull" title="Toàn màn hình (F)">FS</button>
+</nav>
+
+<!-- Overview grid modal for quick jumping (especially to Appendix Q&A) -->
+<div class="overview" id="overview" role="dialog" aria-modal="true" aria-label="Danh sách slide">
+  <div class="overview-head">
+    <h2>Chọn nhanh Slide (13 chính + 5 Phụ lục Q&amp;A)</h2>
+    <button class="nav-btn" id="btnCloseOv" style="background:rgba(255,255,255,0.12);">Đóng (Esc)</button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<script>
+(() => {
+  const SLIDE_W = 1280;
+  const SLIDE_H = 720;
+  const stage = document.getElementById("deckStage");
+  const slides = Array.from(stage.querySelectorAll(".slide"));
+  const total = slides.length;
+  const btnPrev = document.getElementById("btnPrev");
+  const btnNext = document.getElementById("btnNext");
+  const btnGrid = document.getElementById("btnGrid");
+  const btnFull = document.getElementById("btnFull");
+  const btnCloseOv = document.getElementById("btnCloseOv");
+  const counter = document.getElementById("navCounter");
+  const overview = document.getElementById("overview");
+  const overviewGrid = document.getElementById("overviewGrid");
+
+  let idx = 0;
+
+  function fitStage() {
+    const scale = Math.min(window.innerWidth / SLIDE_W, window.innerHeight / SLIDE_H);
+    stage.style.transform = `scale(${scale})`;
+  }
+
+  function show(nextIdx, updateHash = true) {
+    idx = Math.max(0, Math.min(total - 1, nextIdx));
+    slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+    counter.textContent = `${idx + 1} / ${total}`;
+    btnPrev.disabled = idx === 0;
+    btnNext.disabled = idx === total - 1;
+    if (updateHash) {
+      history.replaceState(null, "", `#${idx + 1}`);
+    }
+    Array.from(overviewGrid.children).forEach((el, i) => {
+      el.classList.toggle("current", i === idx);
+    });
+  }
+
+  function buildOverview() {
+    slides.forEach((s, i) => {
+      const btn = document.createElement("button");
+      const isApp = s.classList.contains("appendix-slide");
+      btn.type = "button";
+      btn.className = "ov-item" + (isApp ? " appendix" : "");
+      btn.innerHTML = `<span class="ov-num">${isApp ? "Phụ lục " : "Slide "}${i + 1}</span>` +
+        `<span class="ov-title">${s.dataset.title || ""}</span>` +
+        `<span class="ov-sec">${s.dataset.sec || ""}</span>`;
+      btn.addEventListener("click", () => {
+        overview.classList.remove("open");
+        show(i);
+      });
+      overviewGrid.appendChild(btn);
+    });
+  }
+
+  function toggleOverview(force) {
+    const open = typeof force === "boolean" ? force : !overview.classList.contains("open");
+    overview.classList.toggle("open", open);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  btnPrev.addEventListener("click", () => show(idx - 1));
+  btnNext.addEventListener("click", () => show(idx + 1));
+  btnGrid.addEventListener("click", () => toggleOverview());
+  btnCloseOv.addEventListener("click", () => toggleOverview(false));
+  btnFull.addEventListener("click", toggleFullscreen);
+
+  window.addEventListener("resize", fitStage);
+  window.addEventListener("hashchange", () => {
+    const n = parseInt(location.hash.replace("#", ""), 10);
+    if (!Number.isNaN(n) && n >= 1 && n <= total) show(n - 1, false);
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (overview.classList.contains("open")) {
+        e.preventDefault();
+        toggleOverview(false);
+      }
+      return;
+    }
+    if (e.key === "o" || e.key === "O" || e.key === "g" || e.key === "G") {
+      e.preventDefault();
+      toggleOverview();
+      return;
+    }
+    if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
+      toggleFullscreen();
+      return;
+    }
+    if (overview.classList.contains("open")) return;
+    if (["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key)) {
+      e.preventDefault();
+      show(idx + 1);
+    } else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) {
+      e.preventDefault();
+      show(idx - 1);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      show(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      show(total - 1);
+    }
+  });
+
+  buildOverview();
+  fitStage();
+  const initial = parseInt(location.hash.replace("#", ""), 10);
+  show(!Number.isNaN(initial) && initial >= 1 && initial <= total ? initial - 1 : 0, false);
+})();
+</script>
+</body>
+</html>

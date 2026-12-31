@@ -1,42 +1,34 @@
-\section{Kết luận và Hạn chế}
+\section{Hạn chế và Kết luận}
 \label{sec:conclusion}
 
-% Hoàng & Quang dịch phần Kết luận từ bản tiếng Anh, giữ gọn trong giới hạn 10 trang ACL.
-
-Chúng tôi đã đánh giá có hệ thống bốn thế hệ drafter giải mã suy đoán và năm
-trục tối ưu hệ thống cho hai tác vụ tiếng Việt: tóm tắt văn bản (\texttt{XL-Sum})
-và giải toán suy luận nhiều bước (\texttt{Global-MGSM}) trên mô hình
-\texttt{Qwen/Qwen3-8B} phục vụ bằng vLLM trên GPU NVIDIA A100-40GB. Trên cả hai
-tác vụ, mức độ tất định của văn bản sinh chi phối trực tiếp lợi ích tăng tốc: ở
-Bước~1 ($B{=}1, T{=}0$), \texttt{DSpark} ($K{=}7$) đạt mức tăng tốc $2,98\times$
-trên giải toán ($\tau{=}3,80$) và $1,48\times$ trên tóm tắt ($\tau{=}1,94$),
-trong đó $\tau$ cấp yêu cầu tương quan thuận mạnh với mật độ trích xuất
-($\rho \in [0,611; 0,749]$) ở tóm tắt và độ dài lời giải
-($\rho \in [0,467; 0,512]$) ở giải toán. Đối chứng cặp Anh--Việt trên
-\texttt{MGSM-64} cho thấy tiếng Việt tốn nhiều hơn 34,1\% token đầu vào và có
-độ phân mảnh từ trong lời giải CoT cao gấp $3,4\times$ tiếng Anh, làm độ dài
-chấp nhận của các drafter dùng biểu diễn ẩn giảm khoảng $0,4$ token.
-
-Ở góc độ hệ thống, tăng kích thước lô đẩy pha kiểm chứng sang vùng nghẽn tính
-toán, khiến giải mã suy đoán độ sâu cố định tụt dưới $1,0\times$ tại $B{=}32$
-trên tác vụ tóm tắt có $\tau$ thấp; cơ chế \texttt{DSpark} Adaptive
-Verification trên \texttt{TRITON\_ATTN} phục hồi mức tăng tốc dương ở mọi kích
-thước lô ($1,03\times$ trên tóm tắt và $1,74\times$ trên toán tại $B{=}32$). Khi
-kết hợp lượng tử hóa với \texttt{DSpark} (với điều kiện giữ \texttt{lm\_head} và
-drafter ở \texttt{BF16}), đường biên Pareto Tốc độ -- Chất lượng cho thấy sự
-phân hóa rõ theo tác vụ: \texttt{W4A16 + DSpark} đạt tốc độ đơn lẻ cao nhất
-($2,36\times$ với 177,0~tok/s trên tóm tắt mà ROUGE-L chỉ giảm $-0,09$ và điểm
-Gemini Judge giảm $-0,018$; $4,96\times$ trên toán với 85,60\% Pass@1), trong
-khi \texttt{W8A8 + DSpark} đạt điểm cân bằng tối ưu giữa độ chính xác và thông
-lượng lô lớn (88,00\% Pass@1 toán với 0 hồi quy không cắt cụt mới,
-3.453,6~tok/s ở $B{=}32$, 21,55 ROUGE-1 và giữ nguyên 4,921/5 Gemini Judge
-trên tóm tắt).
-% TODO: Quang/Thành bổ sung kết luận ngắn về Trục 3-4 (CUDA Graph, Context 1K--16K) và nsys sau khi ghép Mục 4.2.
-
 \paragraph{Hạn chế.}
-Thực nghiệm hiện tại mới đánh giá một họ mô hình đích 8B (\texttt{Qwen/Qwen3-8B})
-trên một kiến trúc GPU (A100-PCIE-40GB, SM80), và đánh giá tóm tắt sử dụng một
-giám khảo tự động (\texttt{gemini-3.5-flash-lite}) kết hợp ROUGE âm tiết trên
-300 bài báo ngắn nơi mốc \texttt{BF16} đã tiệm cận trần thang 1--5 (4,921/5).
-Mở rộng sang các mô hình MoE cỡ lớn hơn, song song đa GPU và đánh giá của con
-người trên văn bản dài là hướng phát triển tiếp theo.
+Chín hạn chế chính của thực nghiệm gồm:
+{\setlength{\leftmargini}{1.2em}%
+\begin{enumerate}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{0.5pt}
+  \setlength{\parsep}{0pt}
+  \item Chỉ khảo sát một họ mô hình 8B (\texttt{Qwen/Qwen3-8B}) trên một GPU \texttt{A100-\allowbreak PCIE-\allowbreak 40GB}.
+  \item Phần lớn cấu hình đo đơn lượt theo thứ tự cố định, chưa có độ lệch chuẩn lặp lại (lặp 3 lần chỉ thực hiện ở một cấu hình $B{=}32$).
+  \item Bốn checkpoint drafter khác $K$ mặc định và dữ liệu huấn luyện; \texttt{DSpark} chưa quét $K$ ở $B{=}1$; EAGLE-3 trên \texttt{vLLM 0.34.0} chỉ chạy \emph{linear chain drafting} (chưa có \emph{dynamic tree}).
+  \item Chưa có đối chứng tóm tắt EN; đối chứng toán EN--VI chưa tách ngôn ngữ khỏi bản dịch và có câu VI mơ hồ do dịch (\texttt{mgsm\_0164}).
+  \item Tập ngữ cảnh dài 1K--16K là văn bản ghép tổng hợp (\texttt{ignore\_\allowbreak eos=True}, 128 token sinh, 16--24 mẫu).
+  \item Chất lượng chỉ đo ở $B{=}1$; ma trận tách nhân tố chỉ có 64 mẫu (dao động lớn), và 250 câu toán chưa đủ lực kiểm định tương đương.
+  \item Đánh giá tóm tắt dùng một LLM Judge nhẹ chấm \emph{pointwise} bị hiệu ứng trần sát 5.0, chưa đối chiếu người chấm.
+  \item Bốn cấu hình Judge chấm qua ba đợt ngày riêng (16/12, 25--26/12, 28/12/2026), không loại trừ thay đổi phía API giữa các đợt.
+  \item Dù prompt toán yêu cầu tiếng Việt, \texttt{Qwen3-8B} không tuân thủ trong \texttt{<think>}: 92.8--96.8\% lời giải có nhiều từ tiếng Anh hơn tiếng Việt có dấu (Phụ lục~\ref{app:think_lang}), trộn tác vụ với ngôn ngữ sinh và làm đối chứng EN--VI chủ yếu đổi ngôn ngữ đề.
+\end{enumerate}}
+
+\paragraph{Kết luận.}
+Nghiên cứu đã đánh giá bốn checkpoint drafter và năm trục tối ưu hệ thống cho tóm tắt và giải toán tiếng Việt trên \texttt{Qwen/Qwen3-8B} (\texttt{vLLM 0.34.0}):
+{\setlength{\leftmargini}{1.1em}%
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{0.5pt}
+  \setlength{\parsep}{0pt}
+  \item \textbf{RQ1:} Ở \texttt{BF16} ($B{=}1$), \texttt{DSpark} nhanh nhất trên toán (2.98$\times$), còn trên tóm tắt \texttt{Qwen3-0.6B} ($K{=}5$, 1.49$\times$) và \texttt{DSpark} ($K{=}7$, 1.48$\times$) xấp xỉ nhau; song chênh lệch toán--tóm tắt trộn với ngôn ngữ sinh vì 92.8--96.8\% khối \texttt{<think>} ở toán ưu thế tiếng Anh. Trên 64 cặp toán EN--VI, $\tau$ giảm khoảng 10\% ở \texttt{EAGLE-3}/\texttt{DSpark} và khoảng 1\% ở \texttt{Qwen3-0.6B} (đổi nhẹ thứ hạng từ 2.35$\times$ vs.\ 2.15$\times$ sang 2.07$\times$ vs.\ 2.13$\times$); do đối chứng chủ yếu đổi ngôn ngữ đề, giả thuyết drafter thiếu dữ liệu tiếng Việt chưa được hỗ trợ trực tiếp.
+  \item \textbf{RQ2:} Lợi ích thu hẹp khi tăng kích thước lô, nén mô hình đích hoặc kéo dài ngữ cảnh; trên tóm tắt ở $B{=}32$ hay ngữ cảnh 16K, drafter độ sâu cố định chậm hơn không dùng drafter. Nsight Systems liên kết mức giảm này với pha draft tuần tự, mức dùng Tensor Core và tăng mạnh thời gian attention.
+  \item \textbf{RQ3:} Chưa ghi nhận suy giảm chất lượng có ý nghĩa thống kê (McNemar $p \ge 0.11$; Wilcoxon $p \ge 0.27$). Trên 64 mẫu tách nhân tố, mức giảm Pass@1 ở cả \texttt{W8A8} và \texttt{W4A16} xuất hiện ngay khi không có drafter (tập nhỏ dao động lớn, chỉ dùng tách nhân tố; trên 250 câu, \texttt{W8A8+DSpark} giảm 0.8 điểm \%, \texttt{W4A16+DSpark} giảm 3.2 điểm \%).
+\end{itemize}}

@@ -86,9 +86,9 @@ def plot_step_breakdown(step_df: pd.DataFrame, out_dir: Path) -> list[Path]:
     """Plot stacked bar chart of Draft, Verify, and CPU Overhead per decode step."""
     configure_acl_style()
     n = len(step_df)
-    fig, ax = plt.subplots(figsize=(max(7.5, 1.45 * n), 4.6))
+    fig, ax = plt.subplots(figsize=(max(7.5, 1.10 * n), 3.6))
     x = np.arange(n)
-    width = 0.54
+    width = 0.56
 
     draft = step_df["draft_ms"].to_numpy(dtype=float)
     verify = step_df["verify_ms"].to_numpy(dtype=float)
@@ -125,41 +125,42 @@ def plot_step_breakdown(step_df: pd.DataFrame, out_dir: Path) -> list[Path]:
             textcoords="offset points",
             ha="center",
             va="bottom",
-            fontsize=8.0,
+            fontsize=10.2,
             fontweight="bold",
         )
         if t_ms > 0 and (d_ms / t_ms) >= 0.12:
-            ax.text(xi, d_ms / 2.0, f"{d_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=7.5, color="#111111")
+            ax.text(xi, d_ms / 2.0, f"{d_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=10.2, color="#111111")
         if t_ms > 0 and (v_ms / t_ms) >= 0.12:
-            ax.text(xi, d_ms + v_ms / 2.0, f"{v_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=7.5, color="white")
+            ax.text(xi, d_ms + v_ms / 2.0, f"{v_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=10.2, color="white")
         if t_ms > 0 and (c_ms / t_ms) >= 0.12:
-            ax.text(xi, d_ms + v_ms + c_ms / 2.0, f"{c_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=7.5, color="white")
+            ax.text(xi, d_ms + v_ms + c_ms / 2.0, f"{c_ms / t_ms * 100:.0f}%", ha="center", va="center", fontsize=10.2, color="white")
 
-    ax.set_ylabel("Mean Decode Step Latency (ms / step) ↓")
-    ax.set_title("Nsight Systems Decode Step Breakdown (Draft vs. Verify vs. CPU Overhead)")
+    ax.set_ylabel("Mean Decode Step Latency (ms / step) ↓", fontsize=11.5)
+    ax.set_title("Nsight Systems Decode Step Breakdown (Draft vs. Verify vs. CPU Overhead)", fontsize=12.5)
     ax.set_xticks(x)
-    ax.set_xticklabels([_short_label(r) for _, r in step_df.iterrows()], fontsize=8.0)
-    ax.margins(y=0.18)
-    ax.legend(loc="upper left", frameon=True, framealpha=0.85)
+    ax.set_xticklabels([_short_label(r) for _, r in step_df.iterrows()], fontsize=10.5)
+    ax.tick_params(axis="y", labelsize=10.5)
+    ax.set_ylim(0, 39.5)
+    ax.legend(loc="upper center", ncol=3, fontsize=10.2, frameon=True, framealpha=0.90)
     fig.tight_layout()
     return _save_figure(fig, out_dir, "nsys_step_breakdown")
 
 
 def plot_hw_bottleneck(hw_df: pd.DataFrame, out_dir: Path) -> list[Path]:
-    """Plot 1x2 hardware bottleneck figure: DRAM/SM/TensorCore % and GEMM/Attn/Other ms."""
+    """Plot 2x1 hardware bottleneck figure: DRAM/SM/TensorCore % and GEMM/Attn/Other ms."""
     missing = [c for c in HW_BOTTLENECK_COLS if c not in hw_df.columns]
     if missing:
         raise ValueError(f"hw_bottleneck.csv missing required columns: {missing}")
 
     configure_acl_style()
     n = len(hw_df)
-    fig, axes = plt.subplots(1, 2, figsize=(max(11.0, 2.2 * n), 4.6))
+    fig, axes = plt.subplots(2, 1, figsize=(max(8.8, 1.10 * n), 6.2), sharex=True)
     x = np.arange(n)
     labels = [_short_label(r) for _, r in hw_df.iterrows()]
 
-    # Left panel: Hardware utilization (%)
+    # Top panel: Hardware utilization (%)
     ax_u = axes[0]
-    w = 0.25
+    w = 0.26
     b_dram = ax_u.bar(x - w, hw_df["dram_bw_pct"], w, color="#D55E00", edgecolor="#222222", linewidth=0.5, label="DRAM Bandwidth %")
     b_sm = ax_u.bar(x, hw_df["sm_active_pct"], w, color="#0072B2", edgecolor="#222222", linewidth=0.5, label="SMs Active %")
     b_tc = ax_u.bar(x + w, hw_df["tensor_core_pct"], w, color="#009E73", edgecolor="#222222", linewidth=0.5, label="Tensor Core Active %")
@@ -167,30 +168,30 @@ def plot_hw_bottleneck(hw_df: pd.DataFrame, out_dir: Path) -> list[Path]:
         for bar in bars:
             h = bar.get_height()
             if not np.isnan(h):
-                ax_u.annotate(f"{h:.0f}%", xy=(bar.get_x() + bar.get_width() / 2, h), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=7.0)
-    ax_u.set_ylim(0, 112)
-    ax_u.set_ylabel("GPU Hardware Utilization (%)")
-    ax_u.set_title("A100 Hardware Metrics (Memory vs. Compute Bound)")
-    ax_u.set_xticks(x)
-    ax_u.set_xticklabels(labels, fontsize=7.8)
-    ax_u.legend(loc="upper right", fontsize=7.8, frameon=True, framealpha=0.85)
+                ax_u.annotate(f"{h:.0f}", xy=(bar.get_x() + bar.get_width() / 2, h), xytext=(0, 2.5), textcoords="offset points", ha="center", fontsize=9.5)
+    ax_u.set_ylim(0, 114)
+    ax_u.set_ylabel("GPU Hardware Utilization (%)", fontsize=11.0)
+    ax_u.set_title("A100 Hardware Metrics (Memory vs. Compute Bound)", fontsize=12.0)
+    ax_u.tick_params(axis="y", labelsize=10.2)
+    ax_u.legend(loc="upper center", ncol=3, fontsize=10.0, frameon=True, framealpha=0.88)
 
-    # Right panel: Kernel time stacked bar (GEMM vs. Attention vs. Other)
+    # Bottom panel: Kernel time stacked bar (GEMM vs. Attention vs. Other)
     ax_k = axes[1]
     gemm = hw_df["gemm_ms"].to_numpy(dtype=float)
     attn = hw_df["attn_ms"].to_numpy(dtype=float)
     other = hw_df["other_kernel_ms"].to_numpy(dtype=float)
-    ax_k.bar(x, gemm, 0.52, color="#4C566A", edgecolor="#222222", linewidth=0.5, label="GEMM / Linear")
-    ax_k.bar(x, attn, 0.52, bottom=gemm, color="#56B4E9", edgecolor="#222222", linewidth=0.5, label="Attention")
-    ax_k.bar(x, other, 0.52, bottom=gemm + attn, color="#CC79A7", edgecolor="#222222", linewidth=0.5, label="Norm / RoPE / Verify")
+    ax_k.bar(x, gemm, 0.54, color="#4C566A", edgecolor="#222222", linewidth=0.5, label="GEMM / Linear")
+    ax_k.bar(x, attn, 0.54, bottom=gemm, color="#56B4E9", edgecolor="#222222", linewidth=0.5, label="Attention")
+    ax_k.bar(x, other, 0.54, bottom=gemm + attn, color="#CC79A7", edgecolor="#222222", linewidth=0.5, label="Norm / RoPE / Verify")
     for xi, tot in zip(x, gemm + attn + other, strict=True):
-        ax_k.annotate(f"{tot:.2f}", xy=(xi, tot), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=7.5, fontweight="bold")
-    ax_k.set_ylabel("GPU Kernel Time per Step (ms) ↓")
-    ax_k.set_title("GPU Kernel Breakdown (GEMM vs. Attention vs. Other)")
+        ax_k.annotate(f"{tot:.2f}", xy=(xi, tot), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=10.0, fontweight="bold")
+    ax_k.set_ylabel("GPU Kernel Time per Step (ms) ↓", fontsize=11.0)
+    ax_k.set_title("GPU Kernel Breakdown (GEMM vs. Attention vs. Other)", fontsize=12.0)
     ax_k.set_xticks(x)
-    ax_k.set_xticklabels(labels, fontsize=7.8)
-    ax_k.margins(y=0.18)
-    ax_k.legend(loc="upper left", fontsize=7.8, frameon=True, framealpha=0.85)
+    ax_k.set_xticklabels(labels, fontsize=10.2)
+    ax_k.tick_params(axis="y", labelsize=10.2)
+    ax_k.margins(y=0.22)
+    ax_k.legend(loc="upper left", ncol=3, fontsize=10.0, frameon=True, framealpha=0.88)
 
     fig.tight_layout()
     return _save_figure(fig, out_dir, "nsys_hw_bottleneck")

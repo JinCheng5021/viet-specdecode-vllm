@@ -1,12 +1,26 @@
 \section{Introduction}
 \label{sec:introduction}
 
-% TODO (Thành / Hoàng / Quang): Chốt phần này sau khi có đầy đủ số liệu Bước 1--3.
-% Bám theo 3 ý chính trong docs/PROPOSAL.md:
-% 1. Giải thích vì sao LLM bị nghẽn băng thông bộ nhớ (memory-bound) khi sinh tuần tự trên GPU.
-% 2. Tiếng Việt bị tách thành nhiều subword hơn (do dấu thanh và từ ghép), nên độ trễ tuần tự
-%    càng lộ rõ ở bài toán tóm tắt dài và giải toán từng bước (CoT).
-% 3. Điểm lại 3 đóng góp chính của nhóm:
-%    - So sánh 4 thế hệ Drafter (Small06B, EAGLE-3, DFlash, DSpark) trên dữ liệu tiếng Việt.
-%    - Tối ưu 5 trục cấu hình hệ thống & soi nút cổ chai GPU bằng Nsight Systems.
-%    - Kiểm chứng bảo toàn (lossless) và vẽ đường biên Pareto Tốc độ - Chất lượng (BF16/W4A16/W8A8).
+In autoregressive Large Language Model (LLM) inference, the decode phase at small batch sizes is typically memory-bound---execution time is governed by reading data from memory rather than compute---because generating each token requires reading most of the model weights from HBM. Speculative decoding \citep{leviathan2023fast,chen2023accelerating} reduces this cost by letting a lightweight drafter propose $K$ tokens and having the target model verify $K{+}1$ positions in parallel within a single forward pass. Subsequent methods such as EAGLE-3 \citep{li2025eagle3}, DFlash \citep{chen2026dflash}, and DSpark \citep{cheng2026dspark} leverage multi-layer hidden states, parallel block generation, and \emph{Adaptive Verification} (selecting how many draft tokens to verify based on drafter confidence), respectively, yet most published evaluations focus on English.
+
+In Vietnamese, whitespace-separated single syllables with tone diacritics cause the same math problem to require approximately 30--34\% more tokens under the \texttt{Qwen3} BPE tokenizer \citep{yang2025qwen3} than in English. Meanwhile, news summarization (\texttt{XL-Sum} \citep{hasan2021xlsum}) and multi-step mathematical reasoning (\texttt{Global-MGSM}, a multilingual extension of MGSM \citep{shi2022mgsm}) exhibit distinct output structures: short paraphrased summaries versus long sequential reasoning traces. Consequently, recommendations drawn from English benchmarks may not carry over unchanged to Vietnamese.
+
+This study evaluates Vietnamese speculative decoding on \texttt{Qwen/Qwen3-8B} with \texttt{vLLM 0.34.0} to address three research questions:
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{1.5pt}
+  \item RQ1 (Drafter efficiency): What latency, speedup, and mean acceptance length $\tau$ do four drafter checkpoints achieve on two Vietnamese tasks, and does their ranking change when compared against English?
+  \item RQ2 (System limits): How do speedup gains change with batch size ($B \in [1, 32]$), draft depth $K$/\emph{Adaptive Verification}, target quantization (\texttt{BF16}, \texttt{W4A16}, \texttt{W8A8}), CUDA Graph (recording GPU operations for replay to lower per-kernel CPU launch overhead), and context length up to 16K?
+  \item RQ3 (Quality and preservation): When combining drafters with quantization, to what extent are Vietnamese outputs preserved, and is there any statistically significant quality degradation?
+\end{itemize}
+
+Our three main contributions are:
+\begin{itemize}
+  \setlength{\itemsep}{0pt}
+  \setlength{\parskip}{0pt}
+  \setlength{\topsep}{1.5pt}
+  \item A comparative evaluation of four drafter checkpoints on frozen Vietnamese datasets with an EN--VI math control, exploratory tokenizer/correlation analysis, and integration of DeepSpec's EAGLE-3 into \texttt{vLLM 0.34.0} via the \texttt{vllm\_deepspec\_eagle3} plugin.
+  \item A sweep across five system-configuration axes (including paired \emph{Adaptive Verification} comparisons on \texttt{TRITON\_ATTN}) and per-step latency breakdowns plus GPU resource utilization across 8 configurations via Nsight Systems.
+  \item Token-preservation analysis, separation of quantization effects from drafter effects and truncation errors from reasoning errors, and quality evaluation via McNemar tests, syllable-level ROUGE, and blind LLM-as-a-Judge with methodological caveats.
+\end{itemize}

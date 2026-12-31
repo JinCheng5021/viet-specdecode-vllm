@@ -6,37 +6,66 @@
 \usepackage[preprint]{acl}
 
 % --- Hỗ trợ tiếng Việt chuẩn Unicode cho XeLaTeX ---
-\usepackage{fontspec}
+\usepackage[no-math]{fontspec}
 \usepackage{polyglossia}
 \setdefaultlanguage{vietnamese}
 \setotherlanguage{english}
-% Nếu dùng pdfLaTeX thay cho XeLaTeX thì bỏ comment 3 dòng dưới và ẩn 4 dòng XeLaTeX ở trên:
+\IfFontExistsTF{Times New Roman}{%
+  \setmainfont{Times New Roman}%
+}{%
+  \setmainfont{TeX Gyre Termes}%
+}
+\IfFontExistsTF{Consolas}{%
+  \setmonofont[Scale=0.86]{Consolas}%
+}{%
+  \setmonofont[Scale=0.86]{DejaVu Sans Mono}%
+}
+% Nếu dùng pdfLaTeX thay cho XeLaTeX thì bỏ comment 3 dòng dưới và ẩn các dòng fontspec/polyglossia ở trên:
 % \usepackage[utf8]{inputenc}
 % \usepackage[T5]{fontenc}
 % \usepackage[vietnamese]{babel}
 
+\usepackage{etoolbox}
 \usepackage{latexsym}
 \usepackage{microtype}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{amsmath}
 \usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{placeins}
 
-\title{Đánh giá các phương pháp Drafter và tối ưu cấu hình Speculative Decoding\\
-cho tác vụ Tóm tắt và Suy luận tiếng Việt trên mô hình Qwen3-8B với vLLM}
+\patchcmd{\thebibliography}{References}{Tài liệu tham khảo}{}{}
+\setlength{\textfloatsep}{4pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{3.5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{3.5pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{2.5pt plus 1pt minus 1pt}
+\setlength{\intextsep}{4pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{0pt}
+\makeatletter
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}%
+  {1.1ex \@plus 0.3ex \@minus 0.15ex}%
+  {-0.8em}%
+  {\normalfont\normalsize\bfseries}}
+\makeatother
+
+\title{Đánh giá các phương pháp Drafter và tối ưu cấu hình\\
+Speculative Decoding cho Tóm tắt và Suy luận tiếng Việt\\
+trên mô hình Qwen3-8B với vLLM}
 
 \author{
-  Thành \and Sơn \and Quang \and Tín \and Hoàng \\
-  Bài tập lớn môn Xử lý Ngôn ngữ Tự nhiên (NLP) \\
-  \texttt{\{team-emails\}@university.edu.vn}
+  Lê Tiến Thành, Trần Trung Tín, Lưu Uyên Sơn, Trần Đức Quang, Nguyễn Minh Hoàng \\
+  Viện Trí tuệ nhân tạo, Trường Đại học Công nghệ, ĐHQGHN \\
+  \small\texttt{\{24022453, 24022465, 24022441, 24022435, 24022339\}@vnu.edu.vn}
 }
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% TODO: Chốt xong bản tiếng Anh (paper/acl_en/main.tex) thì cả nhóm rà lại thuật ngữ cho khớp nhau.
-Giải mã suy đoán (Speculative Decoding) giúp tăng tốc quá trình sinh văn bản tuần tự của Mô hình Ngôn ngữ Lớn (LLM) bằng cơ chế đoán nhanh kết hợp kiểm tra song song. Tuy nhiên, phần lớn các nghiên cứu hiện nay mới chỉ đánh giá trên tiếng Anh, trong khi đặc thù dấu thanh và mức độ phân mảnh token của tiếng Việt lại tạo ra những nút cổ chai khác biệt. Trong nghiên cứu này, chúng tôi đánh giá có hệ thống bốn thế hệ kiến trúc Drafter (\texttt{Qwen3-0.6B}, \textbf{EAGLE-3}, \textbf{DFlash} và \textbf{DSpark}) trên mô hình đích \texttt{Qwen/Qwen3-8B} phục vụ bằng vLLM trên GPU NVIDIA A100-40GB qua hai tác vụ tiếng Việt đối lập: Tóm tắt văn bản (\texttt{XL-Sum}) và Giải toán suy luận (\texttt{Global-MGSM}). Đồng thời, nhóm khảo sát năm trục cấu hình hệ thống (Batch Size, độ sâu $K$/Adaptive Verification, Lượng tử hóa BF16/W4A16/W8A8, CUDA Graph và độ dài ngữ cảnh đến 16K), phân tích nút cổ chai GPU bằng Nsight Systems, kiểm chứng bảo toàn phân phối (lossless) và xây dựng đường biên Pareto Tốc độ -- Chất lượng cho tiếng Việt.
+Giải mã suy đoán có thể giảm độ trễ sinh token, nhưng ít được đánh giá trên tiếng Việt. Chúng tôi so sánh bốn bộ drafter (\texttt{Qwen3-0.6B}, \texttt{EAGLE-3}, \texttt{DFlash}, \texttt{DSpark}) cho \texttt{Qwen/Qwen3-8B} trên \texttt{vLLM} và một GPU A100, với tác vụ tóm tắt tin tức (\texttt{XL-Sum}) và giải toán nhiều bước (\texttt{Global-MGSM}). Ở $B{=}1$, \texttt{DSpark} tăng tốc 2.98$\times$ (theo TPOT) trên toán nhưng chỉ 1.48$\times$ trên tóm tắt; lợi ích phụ thuộc rõ vào tác vụ. Lợi ích giảm khi tăng kích thước lô: tại $B{=}32$, \emph{Adaptive Verification} (\texttt{BF16}, \texttt{TRITON\_ATTN}) tăng tốc từ 1.63$\times$ lên 1.74$\times$ trên toán và từ 0.90$\times$ lên 1.03$\times$ (xấp xỉ hòa vốn) trên tóm tắt. Trên tập kiểm tra, chưa ghi nhận khác biệt có ý nghĩa thống kê về chất lượng (McNemar $p \ge 0.11$; Wilcoxon $p \ge 0.27$), song điều này không chứng minh tương đương. Trên 64 mẫu tách nhân tố, mức giảm Pass@1 ở cả \texttt{W8A8} và \texttt{W4A16} xuất hiện ngay khi không có drafter (tập nhỏ dao động lớn nên chỉ dùng tách nhân tố; trên 250 câu, \texttt{W8A8+DSpark} giảm 0.8 điểm \% còn \texttt{W4A16+DSpark} giảm 3.2 điểm \%). Tuy nhiên, dù prompt toán yêu cầu tiếng Việt, 92.8--96.8\% khối \texttt{<think>} có nhiều từ tiếng Anh hơn tiếng Việt có dấu, khiến so sánh toán--tóm tắt trộn tác vụ với ngôn ngữ sinh và đối chứng EN--VI chủ yếu đổi ngôn ngữ đề.
 \end{abstract}
 
 \input{sections/01_introduction}
@@ -47,5 +76,10 @@ Giải mã suy đoán (Speculative Decoding) giúp tăng tốc quá trình sinh 
 \input{sections/06_conclusion}
 
 \bibliography{../acl_en/custom}
+
+\clearpage
+\onecolumn
+\appendix
+\input{sections/07_appendix}
 
 \end{document}
